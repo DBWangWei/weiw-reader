@@ -18,6 +18,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import model_catalog
 from codex_client import respond
 from document import (
     ROOT,
@@ -34,6 +35,7 @@ from errors import ReaderError
 from file_lock import acquire_lock, release_lock
 from history import Conflict, Journal
 from media_source import MEDIA_TYPES, byte_range, media_ticket
+from message_edits import MessageEdits
 from preferences import Preferences, _now
 from ranges import (
     RangeConflict,
@@ -121,10 +123,13 @@ def parse_input(raw, blocks, info):
 
 
 class Reader:
+    request_limit = 410_000  # An edited message may contain 100,000 UTF-8 characters.
+
     def __init__(self, source, data_dir):
         self.templates = Templates(data_dir / "prompts")
         self.info = load_document(source)
         self.doc_id = document_id(source, self.info)
+        self.file_name = source.name
         doc = data_dir / "documents" / self.doc_id
         doc.mkdir(exist_ok=True, parents=True)
         self._lease = (doc / "reader.lock").open("a+b")
@@ -138,12 +143,15 @@ class Reader:
                 ) from exc
             raise
         self.output = doc / "latest.html"
+        self.model_file = doc / "model.txt"
+        self.model = self._load_model()
         self.prefs = Preferences(data_dir / "preferences.json", self.doc_id)
         self.pref_error = ""
         self.pref_rev = None
         db = doc / "history.sqlite3"
         base = {i: item["text"] for i, item in self.info.items()}
         self.journal = Journal(str(db), base)
+        self.message_edits = MessageEdits(db)
         self.token = secrets.token_urlsafe(32)
         self.lock = threading.RLock()
         self.jobs = {}
@@ -166,6 +174,17 @@ class Reader:
 
     def document(self, boot):
         return render_document(self.info, boot)
+
+    def _load_model(self):
+        # Keep an unavailable model selected. Never route a request to a
+        # different provider just because a key is missing or the file is bad.
+        try:
+            model = self.model_file.read_text(encoding="ascii").strip()
+        except FileNotFoundError:
+            return model_catalog.default_model()
+        except (OSError, UnicodeError):
+            return None
+        return model if model in model_catalog.LABELS else None
 
     def snapshot(self, state):
         # Current text only. Omitting the baseline also keeps deleted text
@@ -241,6 +260,7 @@ class Reader:
             if known == str(self.serial):
                 return {"serial": self.serial}
             state = self.journal.state()
+            self.message_edits.apply(self.doc_id, state["chat"], slides=True)
             for n, item in enumerate(state["chat"]):
                 origin = self.source_of(item, state)
                 item["sourceText"] = origin["quote"]
@@ -256,6 +276,10 @@ class Reader:
                 jobs.append({**job, "locked": parts})
             state.update(
                 documentId=self.doc_id,
+                fileName=self.file_name,
+                model=self.model,
+                modelLabel=model_catalog.LABELS.get(self.model),
+                models=model_catalog.choices(),
                 jobs=jobs,
                 serial=self.serial,
                 preferences=preferences,
@@ -301,9 +325,23 @@ class Reader:
                 state["chat"]
             ):
                 raise ValueError("invalid answer")
+            # Only the explicit citation uses the display copy. Unrelated private
+            # edits stay out of the recent conversation sent to the model.
             item = state["chat"][idx]
+            item["index"] = idx
+            self.message_edits.apply(self.doc_id, [item], slides=True)
+            revision = (
+                item.get("messageEdits", {}).get("assistant", {}).get("revision", 0)
+            )
+            if (
+                type(src.get("revision", 0)) is not int
+                or src.get("revision", 0) != revision
+            ):
+                raise ReaderError("回答已编辑，请重新选择。")
             if not 0 <= a < b <= len(item["answer"]) or item["request"].get("direct"):
                 raise ValueError("invalid answer text")
+            if b - a > 18000:
+                raise ReaderError("请选择回答中不超过 18,000 字的片段。")
             selected = clean_text(item["answer"][a:b], 18000)
             if raw.get("selectedAnswer") != selected:
                 raise ReaderError("回答选区已更新，请重新选择。")
@@ -327,6 +365,13 @@ class Reader:
                 answerQuote=selected,
                 direct=direct,
             )
+            if revision:
+                request["answerRef"]["revision"] = revision
+            if direct:
+                # Applying a past answer is local and belongs to its source
+                # conversation, even if the picker has since changed.
+                model = item["request"].get("model", model_catalog.CODEX)
+                request.update(model=model, modelLabel=model_catalog.LABELS[model])
             if whole:
                 if item["kind"] != "question" or a != 0 or b != len(item["answer"]):
                     raise ReaderError("请从问题下方选择完整回答。")
@@ -445,7 +490,7 @@ class Reader:
             error = str(exc)
         except Exception as exc:
             print("未完成请求", type(exc).__name__, flush=True)
-            error = "无法保存本次回复，请检查本机 Codex 后重试。"
+            error = f"无法保存本次回复，请检查 {job['request']['modelLabel']} 后重试。"
         with self.lock:
             job.update(status="error", error=error)
             self.serial += 1
@@ -458,7 +503,38 @@ class Reader:
             state = self.journal.state()
             ver = state["version"]
             action = raw.get("action")
-            if action in ("send", "replace"):
+            if action == "setModel":
+                model = model_catalog.require(raw.get("model"))
+                if raw.get("previousModel", self.model) != self.model:
+                    raise ReaderError("模型已在其他窗口切换，请核对后重新选择。")
+                # Explicitly selecting today's default must survive a key change.
+                if model != self.model or not self.model_file.exists():
+                    try:
+                        atomic_write(self.model_file, model.encode("ascii"))
+                    except OSError as exc:
+                        raise ReaderError(
+                            "无法保存讲稿的模型设置，请检查文件权限。"
+                        ) from exc
+                    self.model = model
+                    self.serial += 1
+            elif action == "editMessage":
+                index = raw.get("index")
+                if (
+                    type(index) is not int
+                    or not 0 <= index < len(state["chat"])
+                    or state["chat"][index]["request"].get("direct")
+                ):
+                    raise ReaderError("找不到这条对话消息。")
+                self.message_edits.save(self.doc_id, str(index), raw)
+                self.serial += 1
+            elif action in ("send", "replace"):
+                if action == "send":
+                    # Legacy clients without a picker only ever targeted Codex.
+                    model = model_catalog.require(raw.get("model", model_catalog.CODEX))
+                    if model != self.model:
+                        raise ReaderError(
+                            "模型已在其他窗口切换，请核对当前模型后重新提交。"
+                        )
                 jid = clean_text(raw.get("job"), 80)
                 if jid in self.jobs or any(
                     c["request"].get("job") == jid for c in state["chat"]
@@ -486,6 +562,7 @@ class Reader:
                     result = self.journal.record(ver, kind, req, text, edits)
                     self.saved(result, ver)
                 else:
+                    req.update(model=model, modelLabel=model_catalog.LABELS[model])
                     settings = self.settings() or {"enabled": False, "items": []}
                     template, req["templates"] = self.templates.capture(
                         kind, bool(req.get("answerRef")), settings["enabled"]
@@ -533,6 +610,7 @@ def workspace_build():
         "frontend/*.html",
         "frontend/*.css",
         "frontend/*.js",
+        "frontend/*.json",
         "frontend/*.png",
         "frontend/pdfjs.zip",
     ):
@@ -840,10 +918,22 @@ def parse_args(argv=None):
         help="打开多文件工作台，接受编辑后自动写入文件",
     )
     modes.add_argument("--demo", action="store_true", help="打开五页示例，单独保存数据")
+    modes.add_argument(
+        "--quicksort",
+        action="store_true",
+        help="打开快速排序演示工作台，默认端口 45688",
+    )
     opt.add_argument("--no-open", action="store_true")
     opt.add_argument("--port", type=int)
     opt.add_argument("--data-dir", type=Path)
     args = opt.parse_intermixed_args(argv)
+    if args.quicksort:
+        from algorithm_canvas import QUICKSORT
+
+        args.workspace = True
+        args.files.insert(0, QUICKSORT)
+        if args.port is None:
+            args.port = 45688
     if args.files and args.demo:
         opt.error("--demo 不能与文件路径一起使用")
     args.source = args.files[0] if args.files else None
@@ -881,6 +971,8 @@ def parse_args(argv=None):
         args.data_dir = default_data_dir()
         if args.demo:
             args.data_dir /= "Demo"
+        elif args.quicksort:
+            args.data_dir /= "Algorithms"
     return args
 
 

@@ -25,6 +25,9 @@ def response(name="none", code="", **fields):
 
 class ExchangeTests(unittest.TestCase):
     def setUp(self):
+        provider = patch("model_catalog.default_model", return_value="codex")
+        provider.start()
+        self.addCleanup(provider.stop)
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name).resolve()

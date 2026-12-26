@@ -24,6 +24,9 @@ class CanvasTests(unittest.TestCase):
         cls.addClassCleanup(cls.browser.close)
 
     def setUp(self):
+        provider = patch("model_catalog.default_model", return_value="codex")
+        provider.start()
+        self.addCleanup(provider.stop)
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         root = Path(tmp.name)
@@ -176,6 +179,49 @@ class CanvasTests(unittest.TestCase):
         p.locator("#docUndo").click()
         p.wait_for_function("workshop.canvas.ref.version === 2")
         self.assertEqual(p.locator('[data-bid="b"]').text_content(), "🧪 ABC 与 ABC")
+        self.assertFalse(self.errors)
+
+    def test_slide_message_edit_export_and_restore(self):
+        p = self.page
+        self.select('[data-bid="b"]', 3, 6)
+        p.fill("#query", "课堂提问")
+        p.click("#submitChat")
+        p.wait_for_selector(".reply")
+        p.evaluate("""() => Object.defineProperty(navigator, "clipboard", {
+            value: {writeText: async text => {window.copied = text;}}
+        })""")
+        p.click(".mt-copy")
+        self.assertEqual(p.evaluate("window.copied"), "DEF GHI")
+        more = '[data-message-key="0:assistant"] .mt-more'
+        p.click(more)
+        p.click(".mt-edit")
+        p.fill("#messageEditor textarea", "**单独保存的消息**")
+        p.click(".mt-save")
+        p.wait_for_selector("#messageEditor", state="hidden")
+        p.reload()
+        p.wait_for_selector('[data-message-key="0:assistant"] .mt-edited')
+        self.assertEqual(p.text_content(".reply"), "**单独保存的消息**")
+        self.assertEqual(p.evaluate("workshop.canvas.ref.version"), 0)
+        self.assertEqual(self.model.call_count, 1)
+        p.click("#exportChat")
+        p.click(".mt-replies")
+        p.select_option(".mt-format", "md")
+        with p.expect_download() as downloaded:
+            p.click(".mt-download")
+        md = downloaded.value.path().read_text(encoding="utf-8")
+        self.assertIn("**单独保存的消息**", md)
+        self.assertNotIn("课堂提问", md)
+        self.assertNotIn("DEF GHI", md)
+        with p.expect_download() as downloaded:
+            p.click("#annotationSave")
+        html = downloaded.value.path().read_text(encoding="utf-8")
+        self.assertNotIn("单独保存的消息", html)
+        self.assertNotIn("课堂提问", html)
+        p.click(more)
+        p.click(".mt-edit")
+        p.click(".mt-restore")
+        p.wait_for_selector("#messageEditor", state="hidden")
+        self.assertEqual(p.text_content(".reply"), "DEF GHI")
         self.assertFalse(self.errors)
 
     def test_revision_and_cross_page_quote(self):

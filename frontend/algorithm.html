@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color">
+  <title>快速排序 · 算法演示</title>
+  <script type="application/json" id="dolphin-program">{{PROGRAM_MANIFEST}}</script>
+  <script type="application/json" id="dolphin-algorithm">{{ALGORITHM_DATA}}</script>
+  <link id="appIcon" rel="icon" type="image/png" sizes="256x256" href="data:image/png;base64,{{APP_ICON}}">
+  <style>
+{{THEME_CSS}}
+{{ABOUT_CSS}}
+{{ALGORITHM_CSS}}
+    * {box-sizing:border-box}
+    [hidden] {display:none!important}
+    body {margin:0;height:100vh;height:100dvh;display:flex;flex-direction:column;font:14px/1.5 system-ui,sans-serif}
+    button {font:inherit;cursor:pointer;color:inherit;background:var(--tm-surface);border:1px solid var(--tm-border)}
+    header {display:flex;gap:14px;align-items:center;padding:9px 20px;background:var(--tm-bg-deep);border-bottom:1px solid var(--tm-border-subtle)}
+    header small {flex:1;color:var(--tm-text-muted)}
+    #exportAlgorithm {display:inline-flex;align-items:center;gap:6px;color:var(--tm-primary-ink);padding:5px 10px;border-radius:7px;white-space:nowrap;font-size:13px}
+    #exportAlgorithm:hover {background:var(--tm-hover)}
+    #exportAlgorithm svg {width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+    main {min-height:0;flex:1}
+    #error {display:flex;justify-content:space-between;align-items:center;color:var(--tm-danger-ink);background:var(--tm-danger-tint);padding:6px 16px}
+    @media(max-width:900px){#brandName,header small span{display:none}header{padding:8px;gap:8px}}
+    @media(max-width:380px){#exportAlgorithm svg{display:none}#exportAlgorithm{padding-inline:6px}}
+  </style>
+  <script>{{THEME_JS}}</script>
+</head>
+<body>
+  <header>
+    {{BRAND}}
+    <small>离线演示<span>　·　在 dolphin 中打开此 HTML，即可用 Ask / Act</span></small>
+    <button id="exportAlgorithm" title="另存含输入数据、当前步骤、监视和断点的 HTML"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>另存 HTML</button>
+    {{THEME_PICKER}}
+    {{ABOUT_BUTTON}}
+  </header>
+  {{ABOUT_DIALOG}}
+  <div id="error" role="alert" hidden><span></span><button aria-label="关闭提示">×</button></div>
+  <main id="demo"></main>
+  <script>
+{{ALGORITHM_JS}}
+;(() => {
+  const error = document.getElementById('error');
+  function notice(text) {
+    error.hidden = !text;
+    error.firstElementChild.textContent = text;
+  }
+  error.lastElementChild.onclick = () => notice('');
+  // Capture only this standalone shell before mounting the view. No transient DOM,
+  // imported file handles, chat or live workspace credentials enter an export.
+  const shell = document.documentElement.cloneNode(true);
+  shell.removeAttribute('data-theme');
+  for (const img of shell.querySelectorAll('#brandIcon,.about-icon')) img.removeAttribute('src');
+  const block = 'dolphin-algorithm';
+  const doc = {documentId:'quicksort',version:0,opened:1,
+    algorithm:JSON.parse(document.getElementById(block).textContent)};
+  const canvas = createAlgorithmCanvas(document.getElementById('demo'),doc,{},notice);
+  window.canvasActions = canvas.actions;
+  window.dolphinProgram = {
+    snapshot:canvas.stateForAgent, discover:canvas.actions.discover,
+    selection:()=>canvas.getSelection()?.text ?? '',
+    clearSelection:canvas.actions.clearSelection, suspend:canvas.actions.pause,
+    exportDemo:canvas.exportDemo, invoke:canvas.applySuggestion,
+    connect(){ document.querySelector('header').hidden=true; },
+    theme(id){ document.documentElement.dataset.theme=id; }
+  };
+  document.getElementById('exportAlgorithm').onclick = () => {
+    const data = canvas.exportDemo();
+    shell.querySelector('#'+block).textContent = JSON.stringify(data).replace(/</g,'\\u003c');
+    downloadAlgorithmHTML('<!doctype html>\n'+shell.outerHTML,data.step);
+  };
+})();
+  </script>
+</body>
+</html>

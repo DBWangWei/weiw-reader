@@ -286,6 +286,13 @@ function createCanvasTools(host) {
   async function adopt(j) {
     if (!j?.suggestion || !doc(j.documentId) || tab(j.documentId).draft) throw new Error('请先核对目标文件和草稿。');
     const {op,query} = j.suggestion;
+    if (j.suggestion.runId) {
+      if (doc().documentId !== j.documentId) host.activate(j.documentId);
+      const d = doc(j.documentId);
+      await host.canvas().applySuggestion(j.suggestion);
+      return host.post({action:'adopt', suggestionId:j.id, documentId:d.documentId,
+        opened:d.opened, base:d.version, runId:j.suggestion.runId});
+    }
     if (doc(j.documentId).mediaUrl) {
       if (op === 'note') {
         const d = doc(j.documentId);
@@ -317,20 +324,24 @@ function createCanvasTools(host) {
       opened:d.opened, base:d.version, revision:d.annotations.revision});
     if (op === "marks") await revealMark(api,j.suggestion.first.start);
   }
+  const eventNames = {compare:'比较',swap:'交换',place:'枢轴归位',pivot:'选取枢轴',call:'调用',return:'返回',done:'排序完成'};
   function suggestion(article,container,j) {
     const {op,text,query,color:c} = j.suggestion;
-    if (!Object.hasOwn(names,op)) {
+    const program = j.suggestion.runId && doc(j.documentId).program;
+    const generic = program && doc(j.documentId).format === 'program';
+    if (!Object.hasOwn(program ? program.actions : names,op)) {
       article.append(node('small','',j.adopted ? '旧版动作 · 已采用' : '旧版动作已停用，请重新提交。'));
       return;
     }
-    const label = [j.mediaId && op === 'note' ? '时间批注' : names[op], op === 'seek' && mediaTime(j.suggestion.timeMs), c && colors[c][0] + '色', query && '「' + query + '」',
+    const label = generic ? [j.suggestion.label || op, query].filter(Boolean) : program ? ['第 ' + j.suggestion.origin + ' 步', op === 'breakpoint' ? (j.suggestion.wasSet ? '移除断点' : '设置断点') : program.actions[op].label,
+      Object.hasOwn(eventNames,query) ? eventNames[query] : query].filter(Boolean) : [j.mediaId && op === 'note' ? '时间批注' : names[op], op === 'seek' && mediaTime(j.suggestion.timeMs), c && colors[c][0] + '色', query && '「' + query + '」',
       j.suggestion.count && j.suggestion.count + ' 处'].filter(Boolean);
     if (op === 'marks') {
       const tags = new Set(j.suggestion.marks.map(m => colors[m.color][0] + '色' + styles[m.kind]));
       if (tags.size === 1) label.push(...tags);
     }
     article.append(node('div','suggestion',label.join(' · ') + (op === 'changes' ? '' :
-      text ? '\n' + text : op === 'replace' ? ' · 替换为空（删除）' : '')));
+      text ? '\n' + text : !program && op === 'replace' ? ' · 替换为空（删除）' : '')));
     if (op === 'marks') {
       const d = doc(j.documentId);
       if (d.version === j.suggestion.version) {
@@ -370,13 +381,14 @@ function createCanvasTools(host) {
   }
   function updateSuggestion(use,j) {
     if (!j?.suggestion) { use.disabled = true; return; }
-    const expired = j.suggestion.version != null && j.suggestion.version !== doc(j.documentId).version;
+    const expired = j.suggestion.runId ? tab(j.documentId).program?.state?.runId !== j.suggestion.runId :
+      j.suggestion.version != null && j.suggestion.version !== doc(j.documentId).version;
     use.disabled = !!(j.adopted || j.reviewing || expired || use.dataset.busy);
     const status = use.closest('article')?.querySelector('.result');
-    if (status && (j.suggestion.op === 'marks' || j.suggestion.op === 'changes' ||
+    if (status && !j.suggestion.runId && (j.suggestion.op === 'marks' || j.suggestion.op === 'changes' ||
         Object.hasOwn(styles,j.suggestion.op)))
       status.textContent = j.adopted ? '已保存' : expired ? '建议已过期，未写入' : '等待确认 · 尚未写入';
-    use.textContent = j.adopted ? '已采用' : j.reviewing ? '等待确认' : expired ? '版本已变化，请重试' : '采用动作';
+    use.textContent = j.adopted ? '已采用' : j.reviewing ? '等待确认' : expired ? (j.suggestion.runId ? '实验已更换，请重试' : '版本已变化，请重试') : '采用动作';
     const info = use.closest('article')?.querySelector('.batchInfo');
     if (info && j.adopted) {
       const duplicates = j.suggestion.count - j.added;

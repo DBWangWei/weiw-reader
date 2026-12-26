@@ -79,7 +79,11 @@ class Launcher(unittest.TestCase):
                     'cli_auth_credentials_store="file"',
                 ],
             )
+            with patch("codex_client._environment", return_value=env):
+                self.assertEqual(codex_client.configured_model(), "gpt-example")
             profile.write_text('model_provider="private"', encoding="utf-8")
+            with patch("codex_client._environment", return_value=env):
+                self.assertIsNone(codex_client.configured_model())
             with self.assertRaisesRegex(ReaderError, "OpenAI"):
                 codex_client._profile(env)
 

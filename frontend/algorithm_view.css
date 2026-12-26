@@ -1,0 +1,254 @@
+/* The debugger may occupy a split workspace or a standalone demo. Size it to its host. */
+.algo-view {
+  --rule: var(--tm-border-subtle);
+  --ink: var(--tm-text-muted);
+  --accent: var(--tm-primary-ink);
+  --paper: color-mix(in srgb, var(--tm-bg) 65%, var(--tm-surface));
+  --mono: "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
+  --bar: color-mix(in srgb, var(--tm-primary) 32%, var(--tm-border-subtle));
+  --fixed: color-mix(in srgb, var(--tm-success) 63%, var(--tm-bg));
+  container: algorithm / size;
+  width: 100%; height: 100%; min-width: 0; overflow: auto;
+  background: var(--tm-bg); color: var(--tm-text);
+  font: 13px/1.5 "Avenir Next", "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.algo-view *, .algo-view *::before, .algo-view *::after { box-sizing: border-box }
+.algo-view [hidden] { display: none !important }
+.algo-view :is(h2,h3,h4,form) { margin: 0 }
+.algo-view svg {
+  width: 17px; height: 17px; flex: none; fill: none; stroke: currentColor;
+  stroke-linejoin: round; stroke-linecap: round; stroke-width: 1.75;
+}
+.algo-view :is(h2,h3,h4), .algo-view .av-note strong {
+  display: flex; align-items: center; gap: 8px; font-weight: 650; white-space: nowrap;
+}
+.algo-view :is(h2,h3,h4) svg { color: var(--accent) }
+.algo-view h2 { font-size: 18px; letter-spacing: .04em }
+.algo-view h2 svg { width: 22px; height: 22px; fill: var(--tm-primary-tint) }
+.algo-view h3 { font-size: 14px }
+.algo-view h4 {
+  font-size: 12px; border-top: 1px solid var(--rule);
+  padding: 9px var(--pad) 6px; color: var(--ink);
+}
+.algo-view h4 svg { width: 15px; height: 15px }
+.algo-view :is(button,select,input) {
+  min-width: 0; min-height: 0; margin: 0; color: inherit;
+  font: inherit; border: 1px solid var(--tm-border); border-radius: 6px;
+  background: var(--tm-surface); padding: 0 8px; height: 30px;
+}
+.algo-view :is(button,select) {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  cursor: pointer; white-space: nowrap; font-weight: 550;
+}
+.algo-view :is(button,select):hover:not(:disabled) { background: var(--tm-hover); color: var(--tm-text) }
+.algo-view :is(button,select,input):disabled { cursor: not-allowed; opacity: .42 }
+.algo-view :is(button,input,select):focus-visible { outline: 2px solid var(--tm-focus); outline-offset: -2px }
+.algo-view :is(input,select) { accent-color: var(--tm-primary) }
+.algo-view input:not([type=range]) { font: 13px var(--mono) }
+.algo-view .av-layout {
+  --pad: clamp(13px, 2.5cqw, 28px);
+  display: grid; height: 100%;
+  grid-template: minmax(min-content, 55%) minmax(250px, 1fr) / minmax(0, 1.22fr) minmax(300px, 1fr);
+}
+.algo-view .av-stage {
+  grid-column: 1 / -1; min-width: 0; display: flex; flex-direction: column;
+  border-bottom: 1px solid var(--tm-border); background: var(--paper);
+}
+.algo-view :is(.av-head,.av-data,.av-facts,.av-key,.av-stats,.av-tools,.av-nav,.av-timeline,.av-note,.av-title,.av-watch) {
+  display: flex; align-items: center;
+}
+.algo-view :is(.av-head,.av-facts,.av-title) { justify-content: space-between; gap: 8px; flex-wrap: wrap }
+.algo-view .av-head { padding: 12px var(--pad); border-bottom: 1px solid var(--rule) }
+.algo-view .av-data { gap: 7px; flex-wrap: wrap; font-size: 12px }
+.algo-view .av-data label { display: flex; white-space: nowrap; align-items: center; gap: 6px; color: var(--ink) }
+.algo-view .av-data label + label { margin-left: 5px }
+.algo-view .av-data input { color: var(--tm-text); padding: 0 4px 0 7px }
+.algo-view [name=seed] { width: 110px }
+.algo-view [name=count] { width: 53px }
+.algo-view .av-data button svg { width: 15px; height: 15px }
+.algo-view [data-op=init], .algo-view [data-op=watch] {
+  background: var(--tm-primary-tint); color: var(--accent); border-color: transparent;
+}
+.algo-view .av-facts { color: var(--ink); font-size: 12px; padding: 12px var(--pad) 4px }
+.algo-view .av-key { gap: clamp(8px, 2cqw, 22px) }
+.algo-view .av-key span { display: inline-flex; align-items: center; gap: 6px }
+.algo-view [data-role=active] { --bar: var(--tm-primary); --text: var(--accent) }
+.algo-view [data-role=pivot] { --bar: var(--tm-warning); --text: var(--tm-warning-ink) }
+.algo-view [data-role=sorted] {
+  --bar: repeating-linear-gradient(-45deg,var(--fixed) 0 4px,var(--tm-success) 4px 6px);
+  --text: var(--tm-success-ink);
+}
+.algo-view .av-key span::before { content: ""; width: 10px; height: 10px; border-radius: 2px; background: var(--bar) }
+.algo-view .av-stats { gap: 7px }
+.algo-view .av-stats b { font: 650 15px var(--mono); color: var(--tm-text) }
+.algo-view .av-stats b:first-child { margin-right: 10px }
+
+/* Values travel with the original array elements. Positions, ticks and pointer labels are fixed. */
+.algo-view .av-plot {
+  flex: 1 0 142px; min-height: 142px; margin: 0 var(--pad);
+  overflow: auto hidden; scrollbar-width: thin;
+}
+.algo-view .av-chart { height: 100%; padding: 26px 0 50px }
+.algo-view .av-bars {
+  position: relative; height: 100%;
+  background: repeating-linear-gradient(to bottom, var(--rule) 0 1px, transparent 1px 25%);
+  border-bottom: 1px solid var(--tm-border);
+}
+.algo-view .av-bars button {
+  display: flex; flex-direction: column; justify-content: flex-end; gap: 0;
+  position: absolute; inset: 0 auto 0 0; width: calc(100% / var(--n)); height: 100%;
+  padding: 0; border: 0; border-radius: 3px 3px 0 0; background: transparent;
+  transition: transform var(--duration) cubic-bezier(.28,.04,.18,1);
+}
+.algo-view .av-bars button:hover:not(:disabled),
+.algo-view .av-bars button[aria-pressed=true] { background: var(--tm-primary-tint) }
+.algo-view .av-bars i {
+  width: min(72%, 78px); flex: none; border-radius: 4px 4px 0 0;
+  background: var(--bar); border-top: 2px solid color-mix(in srgb,var(--tm-text) 15%, transparent);
+}
+.algo-view .av-bars .av-placed i {
+  background: repeating-linear-gradient(-45deg,var(--tm-warning) 0 4px,
+    color-mix(in srgb,var(--tm-warning) 65%,var(--tm-bg)) 4px 6px);
+}
+.algo-view .av-bars b {
+  font: 600 clamp(12px,1.65cqw,16px)/1.6 var(--mono); color: var(--text, var(--tm-text));
+  text-shadow: 0 0 3px var(--paper);
+}
+.algo-view .av-bars [aria-pressed=true] i {
+  outline: 2px solid var(--tm-special); outline-offset: 2px;
+}
+.algo-view .av-axis { display: flex; text-align: center; font: 12px/1.5 var(--mono); color: var(--ink) }
+.algo-view .av-axis div { flex: 1 1 0; min-width: 0; padding-top: 4px }
+.algo-view .av-axis b { display: block; color: var(--text,var(--accent)); font-size: 11px }
+.algo-view .av-axis .av-many b { font-size: 10px; letter-spacing: -1px }
+.algo-view .av-axis .av-selected { color: var(--tm-special-ink); font-weight: 750 }
+.algo-view .av-note {
+  gap: 12px; margin: 0 var(--pad); padding: 7px 11px;
+  border-left: 3px solid var(--tm-primary); background: var(--tm-primary-tint);
+}
+.algo-view .av-note strong { gap: 6px; color: var(--accent) }
+.algo-view .av-description { overflow-wrap: anywhere }
+.algo-view .av-timeline { padding: 7px var(--pad) 3px; gap: 14px; color: var(--ink); font-size: 12px }
+.algo-view .av-timeline > span { white-space: nowrap; font-variant-numeric: tabular-nums }
+.algo-view .av-timeline b { display: inline-block; min-width: 3ch; text-align: right; color: var(--accent) }
+.algo-view .av-timeline input {
+  flex: 1; height: 21px; padding: 0; border: 0; background: transparent; cursor: pointer;
+}
+.algo-view .av-tools { padding: 2px var(--pad) 11px; gap: 10px; flex-wrap: wrap }
+.algo-view .av-nav { gap: 4px }
+.algo-view .av-nav button { width: 34px; height: 33px; background: transparent; border: 0; padding: 0 }
+.algo-view .av-nav span { display: none }
+.algo-view .av-nav svg { width: 19px; height: 19px }
+.algo-view .av-nav :is([data-op=play],[data-op=pause]) {
+  background: var(--tm-primary); color: var(--tm-on-primary); width: 44px;
+}
+.algo-view .av-nav :is([data-op=play],[data-op=pause]):hover:not(:disabled) {
+  background: var(--tm-primary); color: var(--tm-on-primary); filter: brightness(1.08);
+}
+.algo-view .av-nav :is([data-op=play],[data-op=pause]) svg { fill: currentColor }
+.algo-view .av-nav [data-op=reset] { color: var(--ink) }
+.algo-view .av-tools select { padding-inline: 6px; font-size: 12px }
+.algo-view .av-run { position: relative; margin-left: auto; display: flex; align-items: center }
+.algo-view .av-run svg { position: absolute; left: 9px; pointer-events: none; color: var(--accent); width: 15px }
+.algo-view .av-run select { padding-left: 30px }
+
+/* Each lower pane scrolls independently. Never scroll the embedding document to follow a line. */
+.algo-view :is(.av-source,.av-scope) { min-height: 0; min-width: 0; display: flex; flex-direction: column }
+.algo-view .av-title {
+  min-height: 43px; padding: 8px var(--pad); border-bottom: 1px solid var(--rule);
+  background: var(--paper); color: var(--ink); font-size: 11px;
+}
+.algo-view .av-title h3 { color: var(--tm-text) }
+.algo-view .av-scope { border-left: 1px solid var(--tm-border) }
+.algo-view .av-scope .av-title span { font: 12px var(--mono) }
+.algo-view :is(.av-lines,.av-inspect,.av-stack) { overflow: auto; scrollbar-width: thin }
+.algo-view .av-lines { position: relative; padding-block: 6px; flex: 1; font: clamp(12px,1.55cqw,15px)/1.7 var(--mono) }
+.algo-view .av-lines > div { display: flex; width: max-content; min-width: 100% }
+.algo-view .av-lines .av-current { background: var(--tm-primary-tint); box-shadow: inset 3px 0 var(--tm-primary) }
+.algo-view :is(.av-lines,.av-stack,.av-watches) button {
+  border: 0; border-radius: 0; background: transparent; font: inherit; height: auto;
+}
+.algo-view .av-lines button { min-height: 24px; padding: 1px 10px; gap: 0; white-space: pre }
+.algo-view .av-lines [data-op=breakpoint] {
+  color: var(--ink); justify-content: flex-end; width: 3.8em; border-right: 1px solid var(--rule); position: relative;
+}
+.algo-view .av-lines [data-op=breakpoint]::before {
+  content: ""; width: 8px; height: 8px; border-radius: 50%; position: absolute; left: 7px;
+}
+.algo-view .av-lines [data-op=breakpoint]:hover::before { border: 1px solid var(--tm-danger) }
+.algo-view .av-lines [data-op=breakpoint][aria-pressed=true]::before { background: var(--tm-danger) }
+.algo-view .av-lines [data-op=selectLine] { flex: 1; display: block; text-align: left; tab-size: 2 }
+.algo-view .av-lines [data-op=selectLine][aria-pressed=true] { background: var(--tm-special-tint) }
+.algo-view .av-lines b { color: var(--tm-special-ink); font-weight: 600 }
+.algo-view .av-lines em { font-style: normal; color: var(--tm-warning-ink) }
+.algo-view .av-lines .av-current [data-op=breakpoint] { color: var(--accent); font-weight: 700 }
+.algo-view .av-inspect { flex: 1; padding-bottom: 12px }
+.algo-view .av-locals {
+  display: flex; flex-wrap: wrap; gap: 5px 16px; color: var(--ink);
+  padding: 10px var(--pad); font: 13px/1.6 var(--mono);
+}
+.algo-view .av-locals > span { display: flex; gap: 10px; min-width: calc((100% - 32px) / 3) }
+.algo-view .av-locals b, .algo-view .av-watches b { color: var(--accent); font-weight: 600 }
+.algo-view [data-local=pivot] b { color: var(--tm-warning-ink) }
+.algo-view .av-stack { max-height: 108px; margin-bottom: 7px; font: 12px/1.5 var(--mono) }
+.algo-view .av-stack:empty::before { content: '调用已结束'; padding: 0 var(--pad); color: var(--ink) }
+.algo-view .av-stack button {
+  display: flex; gap: 12px; padding: 4px var(--pad); width: 100%; color: var(--ink);
+}
+.algo-view .av-stack b { flex: 1; text-align: left; color: var(--tm-text); font-weight: 500 }
+.algo-view .av-stack [aria-pressed=true] { background: var(--tm-primary-tint); box-shadow: inset 3px 0 var(--tm-primary) }
+.algo-view .av-stack [aria-pressed=true] b { color: var(--accent); font-weight: 650 }
+.algo-view .av-watch { gap: 6px; padding: 0 var(--pad) 5px }
+.algo-view .av-watch input { flex: 1 }
+.algo-view .av-watches > div {
+  display: grid; align-items: center; grid-template-columns: minmax(0,1fr) minmax(0,max-content) 30px;
+  gap: 8px; padding: 1px var(--pad); font: 12px/1.5 var(--mono); overflow-wrap: anywhere;
+}
+.algo-view .av-watches .av-error b { color: var(--tm-danger-ink); max-width: 23ch }
+.algo-view .av-watches button { height: 26px; padding: 0; color: var(--ink) }
+.algo-view .av-watches button:hover:not(:disabled) { color: var(--tm-danger-ink) }
+
+@container algorithm (min-width: 710px) {
+  .algo-view .av-nav button { width: auto; padding: 0 9px; font-size: 12px }
+  .algo-view .av-nav span { display: inline }
+  .algo-view .av-nav [data-op=play], .algo-view .av-nav [data-op=pause] { margin-inline: 6px }
+}
+@container algorithm (min-width: 1050px) {
+  .algo-view .av-layout { grid-template-columns: 1fr 1fr }
+  .algo-view .av-tools { gap: 20px }
+  .algo-view .av-nav { gap: 9px }
+  .algo-view .av-locals > span { min-width: 54px }
+}
+@container algorithm (max-width: 635px) {
+  .algo-view .av-layout {
+    grid-template: auto minmax(288px, 48cqh) auto / minmax(0,1fr);
+    height: auto;
+  }
+  .algo-view .av-scope { border-left: 0; border-top: 1px solid var(--tm-border) }
+  .algo-view .av-head { padding-block: 9px }
+  .algo-view h2 { font-size: 16px }
+  .algo-view .av-data { gap: 5px; width: 100% }
+  .algo-view .av-data button { padding-inline: 7px }
+  .algo-view .av-data label + label { margin-left: 0 }
+  .algo-view .av-facts { padding-block: 8px 2px }
+  .algo-view .av-key span { gap: 4px }
+  .algo-view .av-plot { flex-basis: clamp(150px,29cqh,230px) }
+  .algo-view .av-nav { gap: 1px }
+  .algo-view .av-nav button { width: 30px }
+  .algo-view .av-tools { gap: 5px }
+  .algo-view .av-lines button { min-height: 28px }
+}
+@container algorithm (max-width: 445px) {
+  .algo-view .av-data { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 6px }
+  .algo-view .av-data label:first-child { grid-column: span 4 }
+  .algo-view .av-data label + label, .algo-view .av-data button { grid-column: span 2 }
+  .algo-view .av-data input { flex: 1 }
+  .algo-view .av-facts { font-size: 11px }
+  .algo-view .av-nav { justify-content: space-between; width: 100% }
+  .algo-view .av-nav button { width: 14% }
+  .algo-view .av-nav button[data-op] { height: 36px }
+}
+@media (prefers-reduced-motion: reduce) {
+  .algo-view .av-bars button { transition: none }
+}

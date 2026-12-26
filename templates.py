@@ -27,8 +27,13 @@ class Templates:
             dict(
                 MODES,
                 question="Ask · 提问",
+                teach="教 Agent · 讲解与追问",
+                retell="教 Agent · 反讲与点评",
+                observer="教 Agent · 下课评价",
                 action="Act · 选择操作",
                 media="音视频 · 时间与批注",
+                algorithm="算法演示 · 快速排序",
+                program="独立 HTML 程序",
                 revision="Act · 正文修订补充",
             )
             if workspace
@@ -47,7 +52,19 @@ class Templates:
             raise ReaderError("未知的提示词模式。")
         prefix = (
             "workspace_"
-            if self.workspace and name in ("common", "revision", "action", "media")
+            if self.workspace
+            and name
+            in (
+                "common",
+                "revision",
+                "action",
+                "media",
+                "algorithm",
+                "program",
+                "teach",
+                "retell",
+                "observer",
+            )
             else ""
         )
         return prefix + name + ".md"

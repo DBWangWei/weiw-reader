@@ -12,10 +12,12 @@ from unittest.mock import patch
 from playwright.sync_api import expect, sync_playwright
 
 from reader import Handler, ReaderServer
-from workspace import Workspace
+from tests.codex_workspace import ManualCodexWorkspace
 
 
 class WorkspaceBrowserCase(unittest.TestCase):
+    workspace_class = ManualCodexWorkspace
+
     @classmethod
     def setUpClass(cls):
         pw = sync_playwright().start()
@@ -32,7 +34,7 @@ class WorkspaceBrowserCase(unittest.TestCase):
         self.a.write_text(self.source, encoding="utf-8")
         self.b.write_text("<p>参考值 32</p>", encoding="utf-8")
         self.home = root / "工作台"
-        self.w = Workspace([self.a], self.home)
+        self.w = self.workspace_class([self.a], self.home)
         self.addCleanup(self.w.close)
         server = ReaderServer(("127.0.0.1", 0), Handler)
         self.addCleanup(server.server_close)

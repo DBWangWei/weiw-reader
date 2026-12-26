@@ -30,6 +30,15 @@ class Files(unittest.TestCase):
         self.addCleanup(file.close)
         return file
 
+    def test_srt_is_editable_text_with_unchanged_timing(self):
+        path = self.root / "example.srt"
+        original = "1\r\n00:00:00,000 --> 00:00:01,500\r\n讲课\r\n"
+        path.write_bytes(original.encode())
+        captions = self.open(path)
+        self.assertEqual(captions.format, "text")
+        captions.commit(0, captions.text.replace("讲课", "试讲"), "revision")
+        self.assertEqual(path.read_bytes(), original.replace("讲课", "试讲").encode())
+
     def test_reopen_and_restore_exact_bytes(self):
         if os.name != "nt":
             self.path.chmod(0o640)

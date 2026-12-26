@@ -1,0 +1,146 @@
+/* The left-hand concept is shared by adjacent rows. At phone widths each row
+   repeats both endpoints so it can be read on its own. */
+dialog.lm-dialog {
+  --lm-pad: 20px;
+  --lm-root: 29%;
+  --lm-arm: 16px;
+  --lm-rail: color-mix(in srgb, var(--tm-primary-ink) 62%, var(--tm-border));
+  width:min(740px, 95vw); max-width:96vw; max-height:92dvh; padding:0;
+  color:var(--tm-text); background:var(--tm-surface); border:1px solid var(--tm-border);
+  border-radius:16px; box-shadow:0 16px 54px #19150c21,0 4px 12px #19150c10;
+  overflow:hidden; overflow-wrap:anywhere; font:14px/1.55 system-ui,"PingFang SC","Microsoft YaHei",sans-serif;
+}
+.lm-dialog[open] { display:flex; flex-direction:column }
+.lm-dialog::backdrop { background:var(--tm-backdrop) }
+.lm-dialog [hidden] { display:none!important }
+.lm-dialog *, .lm-dialog { box-sizing:border-box }
+.lm-dialog :focus-visible { outline:2px solid var(--tm-focus); outline-offset:2px }
+.lm-dialog :is(button,select) {
+  cursor:pointer; color:inherit; background:var(--tm-surface); border:1px solid var(--tm-border);
+  font:inherit; font-size:13px; font-weight:500; padding:5px 10px; border-radius:7px; min-height:32px;
+}
+.lm-dialog button:enabled:hover { background:var(--tm-hover); color:var(--tm-primary-ink) }
+.lm-dialog .primary:enabled { background:var(--tm-primary); color:var(--tm-on-primary); border-color:transparent }
+.lm-dialog .primary:enabled:hover { filter:brightness(1.08) }
+.lm-dialog :disabled { opacity:.6; cursor:default }
+.lm-head, .lm-tools, .lm-actions, .lm-foot, .lm-caption { display:flex; align-items:center; gap:8px }
+.lm-head {
+  padding:14px var(--lm-pad); gap:12px; border-bottom:1px solid var(--tm-border-subtle);
+  background:var(--tm-elevated); flex:none;
+}
+.lm-head h2 { margin:0; font-size:18px; line-height:1.4; font-weight:650 }
+.lm-file { flex:1; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; color:var(--tm-text-muted); font-size:13px }
+.lm-head button { flex:none }
+.lm-dialog .lm-close { border:none; background:none; color:var(--tm-text-muted); font-size:22px; line-height:1; padding:0; width:32px }
+.lm-body { overflow:auto; overscroll-behavior:contain; padding:0 var(--lm-pad); scroll-padding:14px }
+.lm-error:not(:empty) {
+  padding:10px var(--lm-pad); color:var(--tm-danger-ink); background:var(--tm-danger-tint);
+  font-size:13px; max-height:25dvh; overflow:auto; flex:none;
+}
+.lm-tools { flex-wrap:wrap; gap:10px; padding:13px 0; color:var(--tm-text-muted); font-size:13px }
+.lm-dialog .lm-filter { display:block; max-width:45%; min-width:118px; color:var(--tm-text); text-overflow:ellipsis }
+.lm-tip, .lm-tools .lm-clear { margin-left:auto; font-size:12px }
+.lm-tools .lm-clear, .lm-actions button, .lm-foot .lm-locate {
+  color:var(--tm-text-muted); border:0; background:none; padding:2px 7px; min-height:28px;
+}
+.lm-actions .lm-review, .lm-actions .lm-details, .lm-tools .lm-clear, .lm-foot .lm-locate { color:var(--tm-primary-ink) }
+.lm-actions .lm-review { margin-left:auto }
+.lm-actions .lm-delete:enabled:hover { color:var(--tm-danger-ink); background:var(--tm-danger-tint) }
+.lm-actions .lm-details::after {
+  content:""; width:6px; height:6px; border:solid currentColor; border-width:0 1px 1px 0;
+  transform:translateY(-2px) rotate(45deg);
+}
+.lm-actions .lm-details[aria-expanded=true]::after { transform:translateY(1px) rotate(225deg) }
+
+.lm-group { border-top:1px solid var(--tm-border-subtle); padding-top:4px }
+.lm-group:last-child { margin-bottom:5px }
+.lm-line {
+  position:relative; display:grid; grid-template-columns:var(--lm-root) 42% var(--lm-root);
+  align-items:center; padding:9px 0 5px;
+}
+.lm-dialog .lm-node {
+  min-width:0; padding:7px 9px; color:var(--tm-text); background:var(--tm-bg);
+  border:1px solid var(--tm-border); border-radius:var(--tm-radius-md);
+  font:600 14px/1.55 system-ui,"PingFang SC","Microsoft YaHei",sans-serif;
+  white-space:normal; overflow-wrap:anywhere; text-align:center;
+}
+.lm-dialog .lm-node[aria-pressed=true], .lm-dialog .lm-node:enabled:hover {
+  background:var(--tm-primary-tint); color:var(--tm-primary-ink); border-color:var(--tm-primary);
+}
+.lm-relation {
+  position:relative; display:flex; align-items:center; justify-content:center;
+  min-width:0; font-size:13px; color:var(--tm-primary-ink); text-align:center;
+}
+.lm-relation::before { content:""; position:absolute; left:0; right:0; border-top:1px solid var(--lm-rail) }
+.lm-relation span { position:relative; margin:0 20px; padding:0 8px; background:var(--tm-surface); white-space:pre-wrap }
+.lm-relation i {
+  position:absolute; right:2px; width:7px; height:7px;
+  border:solid var(--lm-rail); border-width:1.5px 1.5px 0 0; transform:rotate(45deg);
+}
+.lm-incoming .lm-node:first-child { grid-column:3; grid-row:1 }
+.lm-incoming .lm-relation { grid-column:2; grid-row:1 }
+.lm-incoming .lm-relation i { right:auto; left:2px; transform:rotate(-135deg) }
+.lm-actions { position:relative; flex-wrap:wrap; gap:2px; padding:0 0 6px }
+.lm-evidence { position:relative; padding:4px 0 14px; font-size:13px; line-height:1.7 }
+.lm-evidence:empty { display:none }
+.lm-origin, .lm-reason, .lm-boundary { white-space:pre-wrap }
+.lm-dialog .lm-origin { padding:10px 13px; border-left:3px solid var(--tm-primary); background:var(--tm-bg); font-size:13px }
+.lm-evidence .lm-origin { margin-top:8px }
+.lm-evidence b, .lm-origin b { display:block; color:var(--tm-text-muted); font-size:12px; font-weight:600 }
+.lm-origin blockquote { margin:2px 0 0; padding:0; border:0; color:var(--tm-text) }
+.lm-evidence b:not(:first-child), .lm-origin b:not(:first-child) { margin-top:8px }
+
+@media (min-width:561px) {
+  /* Each half of the trunk stops at the centreline of the arrow, even if a
+     label wraps or a row's evidence is expanded. */
+  .lm-edge:not(:first-child) .lm-line:not(.lm-incoming) .lm-node:first-child,
+  .lm-edge:not(:first-child) .lm-incoming .lm-node:last-child { display:none }
+  .lm-edge:not(:first-child) .lm-relation { grid-column:2; margin-left:var(--lm-arm) }
+  .lm-edge:not(:first-child) .lm-line::before, .lm-edge:not(:last-child) .lm-line::after,
+  .lm-edge:not(:last-child) > :is(.lm-actions,.lm-evidence)::before {
+    content:""; position:absolute; left:calc(var(--lm-root) + var(--lm-arm));
+    top:0; bottom:0; border-left:1px solid var(--lm-rail);
+  }
+  .lm-edge:not(:first-child) .lm-line::before { bottom:calc(50% - 2px) }
+  .lm-edge:not(:last-child) .lm-line::after { top:calc(50% + 2px) }
+  .lm-edge:not(:only-child) > :is(.lm-actions,.lm-evidence) { padding-left:calc(var(--lm-root) + 28px) }
+}
+.lm-empty, .lm-quiz { padding:22px 0; text-align:center }
+.lm-empty strong { font-size:16px }
+.lm-dialog p { margin:5px 0 14px; line-height:1.65; color:var(--tm-text-muted); font-size:13px }
+.lm-empty .lm-line { max-width:480px; margin:auto }
+.lm-quiz .lm-relation { font-weight:650; font-size:15px }
+.lm-quiz .lm-evidence { margin-top:12px; text-align:left }
+.lm-editor { display:grid; grid-template-columns:minmax(0,1fr); gap:14px; padding:18px 0 }
+.lm-editor .lm-candidate { margin:0; color:var(--tm-special-ink) }
+.lm-editor .lm-origin { max-height:min(22dvh,156px); overflow:auto; overscroll-behavior:contain }
+.lm-triple { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:12px }
+.lm-field { min-width:0 }
+.lm-caption { justify-content:space-between; margin-bottom:5px; font-size:13px; font-weight:600 }
+.lm-caption small { color:var(--tm-text-muted); font-size:12px; font-weight:400; font-variant-numeric:tabular-nums }
+.lm-field input, .lm-field textarea {
+  display:block; padding:7px 10px; width:100%; color:inherit; background:var(--tm-bg); font:400 14px/1.55 system-ui,sans-serif;
+  border:1px solid var(--tm-border); border-radius:var(--tm-radius-md); resize:vertical;
+}
+.lm-field [aria-invalid=true] { border-color:var(--tm-danger) }
+.lm-field:has([aria-invalid=true]) small { color:var(--tm-danger-ink) }
+.lm-foot { justify-content:flex-end; flex-wrap:wrap; margin-top:3px }
+.lm-quiz .lm-foot { margin-top:20px }
+.lm-foot .lm-locate { margin-right:auto }
+@media (max-width:560px) {
+  dialog.lm-dialog { --lm-pad:13px; --lm-root:32% }
+  .lm-head { gap:6px; padding-block:10px }
+  .lm-head h2 { font-size:16px }
+  .lm-tools { gap:5px; padding-block:10px; font-size:12px }
+  .lm-tools .lm-filter { min-width:0; max-width:39%; padding-inline:5px }
+  .lm-tools .lm-clear { padding-inline:3px }
+  .lm-tip { display:none }
+  .lm-line { grid-template-columns:var(--lm-root) 36% var(--lm-root) }
+  .lm-dialog .lm-node { font-size:13px; padding:6px 4px }
+  .lm-relation span { margin:0 10px; padding:0 4px }
+  .lm-actions { gap:0 }
+  .lm-actions button { min-height:32px; padding-inline:5px; font-size:12px }
+  .lm-triple { grid-template-columns:minmax(0,1fr); gap:10px }
+  .lm-editor { gap:10px; padding-block:12px }
+  .lm-field input, .lm-field textarea { font-size:16px }
+}

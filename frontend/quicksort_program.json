@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "name": "快速排序",
+  "actions": {
+    "play": {"label":"播放"},
+    "pause": {"label":"暂停"},
+    "reverse": {"label":"倒放"},
+    "speed": {"label":"播放倍速","query":["0.5","1","2","4"]},
+    "reset": {"label":"重置"},
+    "stepBack": {"label":"后退一步"},
+    "stepInto": {"label":"单步进入"},
+    "stepOver": {"label":"单步跳过"},
+    "stepOut": {"label":"单步跳出"},
+    "runTo": {"label":"跳转到","query":["compare","swap","place","pivot","call","return","done"]},
+    "playUntil": {"label":"演示直到","query":["compare","swap","place","pivot","call","return","done"]},
+    "runToLine": {"label":"运行到行","query":"text"},
+    "seek": {"label":"跳至步骤","query":"text"},
+    "watch": {"label":"添加监视","query":"text"},
+    "unwatch": {"label":"取消监视","query":"text"},
+    "breakpoint": {"label":"切换断点","query":"text"}
+  }
+}

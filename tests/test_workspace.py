@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 from errors import ReaderError
 from reader import parse_args
-from workspace import Workspace
+from tests.codex_workspace import ManualCodexWorkspace
 
 
 def suggestion(text, scope="selection"):
@@ -34,7 +34,7 @@ class Files(unittest.TestCase):
         self.addCleanup(model.stop)
 
     def open(self):
-        self.w = Workspace([self.a, self.b], self.home)
+        self.w = ManualCodexWorkspace([self.a, self.b], self.home)
         self.addCleanup(self.w.close)
         self.first, self.second = list(self.w.docs)
 
@@ -89,7 +89,7 @@ class Files(unittest.TestCase):
         with self.assertRaises(ReaderError):
             self.send("stale", base=1)
         # Another process can now acquire this lease and see the persisted state.
-        other = Workspace([self.a], self.home)
+        other = ManualCodexWorkspace([self.a], self.home)
         try:
             self.assertEqual(other.view()["chat"][0]["id"], "test")
             self.assertEqual(other.view()["documents"][0]["version"], 1)
@@ -183,7 +183,7 @@ class Files(unittest.TestCase):
         self.send(message="提问")
         self.settle()
         self.w.close()
-        self.w = Workspace([other], self.home)
+        self.w = ManualCodexWorkspace([other], self.home)
         self.addCleanup(self.w.close)
         self.first = next(iter(self.w.docs))
         with self.assertRaises(ReaderError):
@@ -236,6 +236,58 @@ class Files(unittest.TestCase):
         self.assertEqual(payload["allowed"], [])
         self.assertEqual(len(state["chat"]), 2)
         self.assertEqual(self.b.read_text(encoding="utf-8"), "<p>private</p>")
+
+    def test_local_chat_edits_are_not_agent_or_document_edits(self):
+        self.model.return_value = {"answer": "original answer"}
+        self.send(message="original question")
+        entry = self.settle()["chat"][0]
+        req = dict(
+            action="editMessage",
+            documentId=self.first,
+            opened=self.w.opened[self.first],
+            messageId=entry["id"],
+            role="assistant",
+            revision=0,
+            text="**revised** answer",
+        )
+        for change in [
+            dict(documentId=self.second, opened=self.w.opened[self.second]),
+            dict(messageId="fake"),
+            dict(role="system"),
+            dict(text=""),
+            dict(revision=True),
+            dict(opened=0),
+            dict(revision=1),
+        ]:
+            with self.subTest(change=change), self.assertRaises(ReaderError):
+                self.w.action(dict(req, **change))
+        self.w.action(req)
+        self.w.action(dict(req, role="user", text="revised question"))
+        with self.assertRaises(ReaderError):
+            self.w.action(req)
+        self.w.close()
+        self.open()
+        self.assertEqual(self.model.call_count, 1)
+        state = self.w.view()
+        self.assertEqual(state["documents"][0]["version"], 0)
+        self.assertEqual(state["chat"][0]["instruction"], "revised question")
+        self.assertEqual(state["chat"][0]["answer"], "**revised** answer")
+        self.assertEqual(self.w.chat["test"]["answer"], "original answer")
+        self.assertEqual(self.w.chat["test"]["instruction"], "original question")
+        self.send("next", message="Why?", answerId="test", answerQuote="revised")
+        self.settle()
+        context = json.loads(self.model.call_args.args[0].splitlines()[-1])
+        self.assertEqual(context["parentAnswer"], "**revised** answer")
+        self.assertEqual(context["priorQuestion"], "revised question")
+        restored = self.w.action(dict(req, revision=1, text=None))
+        self.assertEqual(restored["chat"][0]["answer"], "original answer")
+        self.assertEqual(
+            restored["chat"][0]["messageEdits"]["assistant"],
+            dict(edited=False, revision=2),
+        )
+        self.assertEqual(self.a.read_text(encoding="utf-8"), "🧪 ABC 与 ABC")
+        with self.assertRaises(ReaderError):
+            self.w.action(req)
 
     def test_shared_answer_selection_writes_only_original(self):
         self.model.return_value = {"answer": "DEF GHI"}

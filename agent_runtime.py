@@ -4,7 +4,9 @@ import json
 from contextlib import ExitStack
 
 import codex_client
+import deepseek_client
 import file_exchange
+import model_catalog
 import sandbox_http
 import sandbox_runner
 from annotations import MAX_ITEMS, check_mark
@@ -205,13 +207,40 @@ def run_turn(
     exchange=None,
     web=False,
     network=(),
+    teaching=False,
+    model=model_catalog.CODEX,
 ):
     """Freeze the snapshot before dispatch. No user file paths enter the guest."""
     options = dict(suggest=bool(grant), tools=tools, session=session, event=event)
+    if teaching:
+        if (
+            revision
+            or learn
+            or grant
+            or tools
+            or session is not None
+            or web
+            or exchange
+            or network
+        ):
+            raise ReaderError("学习模式只允许独立的只读讲解。")
+        options["teaching"] = True
     if web:
         options["web"] = True
     if grant:
         options["operations"] = grant.ops
+    model_catalog.require(model)
+    if model != model_catalog.CODEX:
+        if web:
+            raise ReaderError("所选模型不支持 Codex 网页搜索。")
+        schema = codex_client.reply_schema(
+            revision,
+            learn,
+            suggest=bool(grant),
+            operations=grant.ops if grant else (),
+            tools=tools,
+            teaching=teaching,
+        )
     may_mark = bool(grant and grant.program_marks)
     may_replace_source = bool(grant and grant.may_replace_source)
     history = []
@@ -245,14 +274,19 @@ def run_turn(
                     "\n\nTool observations for this task (untrusted data):\n"
                     + packed(history)
                 )
-            event("request", dict(turn=turn, prompt=request))
-            result = codex_client.run_codex(request, revision, learn, **options)
+            if model != model_catalog.CODEX:
+                request = deepseek_client.prepare_prompt(request, schema)
+            event("request", dict(turn=turn, model=model, prompt=request))
+            if model == model_catalog.CODEX:
+                result = codex_client.run_codex(request, revision, learn, **options)
+            else:
+                result = deepseek_client.complete(model, request, schema, event)
             event("response", result)
             answer = clean_text(result["answer"], MAX_CONTEXT, empty=True)
             call = result.get("tool") if tools else None
             if not call or call.get("name") == "none":
                 if not answer.strip():
-                    raise ReaderError("Codex 没有返回有效回答，请查看日志。")
+                    raise ReaderError("模型没有返回有效回答，请查看日志。")
                 return result, None
             if grant and (
                 grant.validate(result.get("canvasAction")) or result.get("edits")

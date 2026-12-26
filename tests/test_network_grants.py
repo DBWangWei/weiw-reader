@@ -146,6 +146,9 @@ print("after",file=sys.stderr)
 
 class GrantTests(unittest.TestCase):
     def setUp(self):
+        provider = patch("model_catalog.default_model", return_value="codex")
+        provider.start()
+        self.addCleanup(provider.stop)
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name).resolve()
@@ -174,7 +177,8 @@ class GrantTests(unittest.TestCase):
         )
         self.w.action(dict(self.params, action="agentSettings", **(defaults | kwargs)))
 
-    def test_default_off_independent_confirmation_and_disable(self):
+    def test_reenable_requires_independent_confirmation(self):
+        self.config()
         for switch, program in (("pythonNetwork", "python"), ("bashNetwork", "bash")):
             self.assertFalse(self.doc()["agent"][switch])
             with self.assertRaises(ReaderError):

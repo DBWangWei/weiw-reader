@@ -1,0 +1,36 @@
+{
+  "format": "weiw-reader.annotations",
+  "version": 1,
+  "items": [
+    {
+      "kind": "highlight",
+      "color": "yellow",
+      "note": "规范要求：每组取 5 件样品",
+      "id": "42595fe45beaa09d18b272c13ecccbf3",
+      "start": 59,
+      "end": 68,
+      "quote": "每组取 3 件样品",
+      "textHash": "776dc61d6993a06fa3eb73b5c9dcd7aa24303f4699e8bf5db810b05f7154350a"
+    },
+    {
+      "kind": "highlight",
+      "color": "yellow",
+      "note": "规范要求：两次读数相差达到或超过 5% 时",
+      "id": "360f92ca84fdaaa8061e5a9964d74a7b",
+      "start": 144,
+      "end": 157,
+      "quote": "两次读数相差超过 5% 时",
+      "textHash": "776dc61d6993a06fa3eb73b5c9dcd7aa24303f4699e8bf5db810b05f7154350a"
+    },
+    {
+      "kind": "highlight",
+      "color": "yellow",
+      "note": "规范要求：将原始记录保存 90 天",
+      "id": "db448f2617ea6414d7deea1460b0feb4",
+      "start": 186,
+      "end": 198,
+      "quote": "将原始记录保存 30 天",
+      "textHash": "776dc61d6993a06fa3eb73b5c9dcd7aa24303f4699e8bf5db810b05f7154350a"
+    }
+  ]
+}

@@ -59,7 +59,7 @@ class SharingBrowserTests(WorkspaceBrowserCase):
         p.check("#agentWeb")
         expect(p.locator("#agentCombinedWarning")).to_be_visible()
         self.save()
-        expect(p.locator("#agentSummary")).to_contain_text("共享文件夹 · 联网")
+        expect(p.locator("#agentSummary")).to_contain_text("共享文件夹 · 网页搜索")
         p.locator(".file-tab").last.click()
         expect(p.locator("#agentSummary")).to_have_text("独立会话 · 工具关闭")
         p.reload()
@@ -79,7 +79,7 @@ class SharingBrowserTests(WorkspaceBrowserCase):
         expect(path).to_be_hidden()
         expect(p.locator("#agentCombinedWarning")).to_be_hidden()
         self.save()
-        expect(p.locator("#agentSummary")).to_have_text("独立会话 · 联网")
+        expect(p.locator("#agentSummary")).to_have_text("独立会话 · 网页搜索")
         self.model.assert_not_called()
 
     def test_access_change_warns_before_resetting_connected_session(self):

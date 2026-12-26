@@ -20,6 +20,9 @@ class AgentLogFile(unittest.TestCase):
     key = "a" * 32
 
     def setUp(self):
+        provider = patch("model_catalog.default_model", return_value="codex")
+        provider.start()
+        self.addCleanup(provider.stop)
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name).resolve()

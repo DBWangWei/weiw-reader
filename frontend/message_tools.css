@@ -1,0 +1,71 @@
+/* The same transcript controls are mounted in the workspace and the slide dock. */
+.message-tools { display:inline-flex; align-items:center; gap:3px; flex:none; vertical-align:middle }
+.message-tools[hidden],.mt-menu[hidden],.mt-toast[hidden],dialog.mt-dialog [hidden],.mt-edited[hidden] { display:none!important }
+#messages .message-tools button {
+  display:inline-flex; align-items:center; justify-content:center; flex:none;
+  background:transparent; color:var(--tm-text-muted); border:1px solid transparent;
+  min-height:26px; min-width:28px; max-width:none; padding:2px 6px; border-radius:6px;
+  font:500 12px/1.4 system-ui,sans-serif; letter-spacing:normal; cursor:pointer;
+}
+#messages .message-tools button:hover, #messages .message-tools button[aria-expanded=true] {
+  color:var(--tm-primary-ink); background:var(--tm-hover); border-color:var(--tm-border);
+}
+#messages .message-tools .mt-more { font-size:18px; line-height:1; padding-inline:3px }
+.mt-edited { font-size:11px; font-weight:400; letter-spacing:normal; color:var(--tm-text-muted); white-space:nowrap }
+.mt-dialog,.mt-menu,.mt-toast {
+  box-sizing:border-box; font:14px/1.55 system-ui,"PingFang SC","Microsoft YaHei",sans-serif;
+  color:var(--tm-text); background:var(--tm-elevated); border:1px solid var(--tm-border);
+  box-shadow:0 16px 54px #19150c21,0 4px 12px #19150c10;
+}
+.mt-dialog *, .mt-menu * { box-sizing:border-box }
+.mt-dialog:focus-visible, .mt-menu :focus-visible, .mt-dialog :focus-visible, .message-tools button:focus-visible {
+  outline:2px solid var(--tm-primary); outline-offset:2px;
+}
+.mt-dialog button,.mt-menu button,.mt-dialog select {
+  font:inherit; font-size:13px; font-weight:500; color:inherit; cursor:pointer;
+  border:1px solid var(--tm-border); border-radius:7px; background:var(--tm-surface);
+  min-height:32px; padding:4px 11px; white-space:nowrap;
+}
+.mt-menu button:hover,.mt-dialog button:enabled:hover, .mt-menu button:focus-visible { color:var(--tm-primary-ink); background:var(--tm-hover) }
+.mt-toast { position:fixed; z-index:20001; left:50%; bottom:24px; padding:8px 20px; transform:translateX(-50%); border-radius:20px; pointer-events:none; font-size:13px }
+.mt-menu { padding:6px; position:fixed; z-index:20000; width:min(186px,95vw); max-height:95dvh; overflow:auto; border-radius:11px }
+.mt-menu button { display:block; text-align:left; width:100%; background:none; border:none; min-height:35px }
+.mt-menu small { display:block; font-size:12px; color:var(--tm-text-muted); margin:4px 11px 5px }
+dialog.mt-dialog { padding:20px 22px; width:min(94vw,630px); max-width:96vw; max-height:92dvh; border-radius:16px; overflow:auto }
+.mt-dialog::backdrop {background:var(--tm-backdrop)}
+.mt-head,.mt-foot,.mt-selectors,.mt-line,.mt-dialog .mt-context { display:flex; flex-wrap:wrap; gap:8px; align-items:center }
+.mt-head h2 { margin:0; font-size:18px; font-weight:650; letter-spacing:normal; line-height:1.35; color:var(--tm-text) }
+.mt-dialog .mt-close { margin-left:auto; padding:0; width:30px; min-height:30px; font-size:21px; color:var(--tm-text-muted); background:none; border-color:transparent }
+.mt-dialog .mt-hint { color:var(--tm-text-muted); font-size:13px; margin:5px 0 14px; line-height:1.65 }
+.mt-dialog .mt-draft,.mt-dialog .mt-search { font:inherit; padding:9px 12px; border:1px solid var(--tm-border); border-radius:8px; width:100%; color:inherit; background:var(--tm-bg) }
+.mt-dialog .mt-draft { display:block; height:clamp(110px,44dvh,450px); font-size:15px; resize:vertical; line-height:1.65 }
+.mt-dialog .mt-foot { justify-content:flex-end; margin-top:16px }
+.mt-foot .mt-restore,.mt-dialog .mt-context,.mt-count { margin-right:auto }
+.mt-dialog .mt-restore,.mt-selectors button { color:var(--tm-primary-ink); border:0; padding:2px 6px; background:none }
+.mt-dialog .mt-primary, .mt-dialog .mt-primary:enabled:hover { color:var(--tm-on-primary); background:var(--tm-primary); border-color:transparent }
+.mt-dialog .mt-primary:enabled:hover { filter:brightness(1.07) }
+.mt-dialog :disabled { opacity:.6; cursor:default }
+.mt-dialog .mt-error { color:var(--tm-danger-ink); font-size:13px; overflow-wrap:anywhere }
+.mt-error:not(:empty) { margin-top:10px }
+.mt-selectors { margin:8px 0; font-size:13px; gap:4px }
+.mt-list { max-height:clamp(100px,45dvh,465px); overflow:auto; overscroll-behavior:contain; border-radius:10px; background:var(--tm-bg); border:1px solid var(--tm-border) }
+.mt-dialog label.mt-row { display:flex; align-items:center; cursor:pointer; gap:12px; padding:9px 12px; margin:0; font-size:13px; font-weight:400; line-height:1.55; color:var(--tm-text) }
+.mt-row + .mt-row { border-top:1px solid var(--tm-border-subtle) }
+.mt-row:has(input:checked) { background:var(--tm-primary-tint) }
+.mt-row:hover { box-shadow:inset 3px 0 0 var(--tm-primary) }
+.mt-dialog input[type=checkbox] { accent-color:var(--tm-primary); flex:none; margin:0; width:15px; height:15px; cursor:pointer }
+.mt-dialog .mt-context { cursor:pointer; font-size:13px; font-weight:400 }
+.mt-preview { flex:1; min-width:0 }
+.mt-line { flex-wrap:nowrap; font-size:12px; color:var(--tm-text-muted); white-space:nowrap }
+.mt-line b { color:var(--tm-primary-ink); font-weight:650 }
+.mt-line time { margin-left:auto }
+.mt-excerpt,.mt-line span { overflow:hidden; text-overflow:ellipsis; display:block; white-space:nowrap }
+.mt-excerpt { margin-top:2px }
+@media(max-width:530px){
+  dialog.mt-dialog {padding:13px}
+  .mt-dialog .mt-context {width:100%; margin-bottom:4px}
+  .mt-selectors {gap:0}
+  .mt-selectors button {font-size:12px}
+  .mt-dialog .mt-count {font-size:12px}
+  .mt-dialog label.mt-row {padding:8px;gap:9px}
+}

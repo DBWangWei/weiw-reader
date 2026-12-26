@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>dolphin · 功能图解</title>
+<style>
+  * { box-sizing: border-box }
+  body, figure { margin: 0 }
+  svg {
+    width: 18px; height: 18px; fill: none; stroke: currentColor;
+    stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round;
+  }
+  @media screen {
+    :root { --green: #175747; --muted: #626b61; --line: #dadbd0 }
+    body {
+      display: grid; grid-template-rows: auto minmax(0, 1fr);
+      height: 100vh; height: 100dvh; overflow: hidden;
+      background: #eeede6; color: #283a32;
+      font: 14px/1.4 "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+    header, .pager, nav, .tools, a, button {
+      display: flex; align-items: center;
+    }
+    header {
+      min-width: 0; justify-content: space-between; gap: 0 16px;
+      background: #fbfaf5; border-bottom: 1px solid var(--line);
+      padding: 0 clamp(8px, 1.5vw, 24px); white-space: nowrap;
+    }
+    a, button {
+      justify-content: center; gap: 6px; min-height: 40px; padding: 0 9px;
+      color: inherit; font: inherit; background: none; border: 0;
+      text-decoration: none; cursor: pointer;
+    }
+    :focus-visible { outline: 2px solid var(--green); outline-offset: -3px }
+    .pager, .tools { flex: none }
+    .pager a { width: 36px }
+    .pager span {
+      min-width: 68px; text-align: center; color: var(--muted);
+      font: 16px Georgia, "Songti SC", serif; font-variant-numeric: tabular-nums;
+    }
+    .pager b { font-size: 21px; font-weight: 500; color: var(--green) }
+    nav {
+      min-width: 0; overflow-x: auto; scrollbar-width: none;
+      gap: clamp(0px, 0.8vw, 16px); color: var(--muted);
+    }
+    nav::-webkit-scrollbar { display: none }
+    nav a { position: relative; min-height: 50px; flex: none }
+    nav a[aria-current] { color: var(--green); font-weight: 600 }
+    nav a[aria-current]::after {
+      content: ""; position: absolute; inset: auto 8px 0;
+      height: 2px; background: currentColor;
+    }
+    .tools { font-size: 13px }
+    .tools button { min-width: 94px }
+    .tools a, .tools button, .pager a { border-radius: 5px }
+    #zoom[aria-pressed="true"] #plus { display: none }
+    @media (hover: hover) {
+      a:hover, button:hover { color: var(--green); background: #eaf0e9 }
+    }
+    main {
+      min-width: 0; min-height: 0; margin: 10px;
+      display: flex; overflow: auto; container-type: size;
+      overscroll-behavior: contain;
+    }
+    figure { display: none }
+    figure.current { display: contents }
+    img {
+      flex: none; margin: auto; max-width: 100%; max-height: 100%;
+      width: min(100cqw, calc(100cqh * var(--ratio, 1.5625)));
+      object-fit: contain; cursor: zoom-in; user-select: none;
+      outline: 1px solid #24392d12; outline-offset: -1px;
+    }
+    main.detail img {
+      width: var(--detail-width); max-width: none; max-height: none;
+      cursor: zoom-out;
+    }
+    main.detail img:active { cursor: grabbing }
+
+    @media (max-width: 1320px) and (min-height: 480px), (max-width: 700px) {
+      header { flex-wrap: wrap; padding: 2px 6px 0 }
+      nav { order: 1; width: 100%; justify-content: space-evenly }
+      nav a { min-height: 40px }
+      main { margin: 6px }
+    }
+    @media (max-width: 580px), (max-height: 479px) {
+      header { gap: 0 4px; padding-inline: 4px }
+      .tools a, .tools button { width: 40px; min-width: 0 }
+      .tools span { display: none }
+      nav { justify-content: flex-start }
+      nav a { min-height: 40px }
+      main { margin: 3px }
+    }
+    @media (min-aspect-ratio: 17/10) and (min-height: 680px) {
+      body { grid-template: minmax(0, 1fr) / clamp(156px, 11vw, 196px) minmax(0, 1fr) }
+      header {
+        flex-flow: column nowrap; align-items: stretch; padding: 16px 12px;
+        border: 0; border-right: 1px solid var(--line);
+      }
+      .pager { justify-content: center; padding-bottom: 12px; border-bottom: 1px solid var(--line) }
+      nav, .tools { flex-direction: column; align-items: stretch; gap: 2px }
+      nav { order: 0; counter-reset: page; margin-block: auto; overflow-y: auto }
+      nav a, .tools a, .tools button {
+        justify-content: flex-start; padding-left: 14px; gap: 12px;
+        min-height: clamp(40px, 5.6vh, 52px);
+      }
+      nav a::before {
+        counter-increment: page; content: counter(page, decimal-leading-zero);
+        font: 14px Georgia, serif; min-width: 18px;
+      }
+      nav a[aria-current] { background: #eaf0e9 }
+      nav a[aria-current]::after { inset: 7px auto 7px 0; width: 2px; height: auto }
+      .tools { border-top: 1px solid var(--line); padding-top: 12px }
+      .tools a, .tools button { min-height: 38px }
+    }
+  }
+  @page { size: landscape; margin: 7mm }
+  @media print {
+    header { display: none }
+    figure { break-inside: avoid }
+    figure + figure { break-before: page }
+    img { display: block; width: 100%; height: 99vh; object-fit: contain }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="pager">
+    <a id="previous" href="#10" title="上一张（←）" aria-label="上一张" aria-keyshortcuts="ArrowLeft">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>
+    </a>
+    <span aria-live="polite" aria-atomic="true"><b id="number">01</b> / 10</span>
+    <a id="next" href="#02" title="下一张（→）" aria-label="下一张" aria-keyshortcuts="ArrowRight">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
+    </a>
+  </div>
+  <nav aria-label="图解目录">
+    <a href="#01">PDF 精读</a>
+    <a href="#02">公式高亮</a>
+    <a href="#03">批注簿</a>
+    <a href="#04">数据核对</a>
+    <a href="#05">讲稿修订</a>
+    <a href="#06">讲义对照</a>
+    <a href="#07">算法调试</a>
+    <a href="#08">视频批注</a>
+    <a href="#09">教 Agent</a>
+    <a href="#10">知识图</a>
+  </nav>
+  <div class="tools">
+    <button id="zoom" type="button" aria-pressed="false" aria-label="放大查看">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="10" cy="10" r="6.8"/><path d="m15 15 6 6M7 10h6"/><path id="plus" d="M10 7v6"/>
+      </svg>
+      <span>放大查看</span>
+    </button>
+    <a id="original" href="01.png" target="_blank" rel="noopener" aria-label="打开原图" title="打开原图">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 4h7v7m0-7L10 14m0-10H4v16h16v-6"/></svg>
+      <span>打开原图</span>
+    </a>
+    <a id="download" href="01.png" download aria-label="下载当前图片" title="下载当前图片">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>
+      <span>下载本图</span>
+    </a>
+    <a href="dolphin-tour.pdf" download aria-label="下载整册 PDF" title="下载整册 PDF">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h9l5 5v13H5zM14 3v5h5M9 12h6m-6 4h6"/></svg>
+      <span>整册 PDF</span>
+    </a>
+  </div>
+</header>
+<main aria-label="标注截图">
+  <figure class="current"><img src="01.png" alt="引用英文论文摘要，追问 AI 与论文作者分别做了什么"></figure>
+  <figure><img src="02.png" alt="用 Python 遍历两页 PDF，将等式标黄、不等式标绿，并在日志中查看代码"></figure>
+  <figure><img src="03.png" alt="重新打开 PDF，在批注簿中逐条核对八处公式及其位置"></figure>
+  <figure><img src="04.png" alt="对照 HTML 表格与 Python 计算结果，比较两组预测的均值和极差"></figure>
+  <figure><img src="05.png" alt="引用预测记录，修订 Markdown 实验简报并保留版本"></figure>
+  <figure><img src="06.png" alt="对照实验规范，标出讲义中的三处差异，将清单写入共享文件夹"></figure>
+  <figure><img src="07.png" alt="在快速排序交换后暂停，对照伪代码与监视表达式纠正 AI 的解释"></figure>
+  <figure><img src="08.png" alt="选取送货问题的视频片段，添加时间批注并提问"></figure>
+  <figure><img src="09.png" alt="教 AI 学生用二分查找确定最小载重，回应它对单调性的追问"></figure>
+  <figure><img src="10.png" alt="在知识图中查看与可行性单调相连的三条关系、讲解原话和适用边界"></figure>
+</main>
+<script>
+  const viewer = document.querySelector('main');
+  const pictures = [...viewer.querySelectorAll('img')];
+  const links = [...document.querySelectorAll('nav a')];
+  const previous = document.getElementById('previous');
+  const next = document.getElementById('next');
+  const zoom = document.getElementById('zoom');
+  let picture = pictures[0];
+
+  for (const img of pictures) {
+    img.draggable = false;
+    img.tabIndex = 0;
+    img.setAttribute('role', 'button');
+    function useRatio() {
+      if (img.naturalHeight) img.style.setProperty('--ratio', img.naturalWidth / img.naturalHeight);
+    }
+    img.addEventListener('load', useRatio);
+    useRatio();
+  }
+
+  function setDetail(detail, point) {
+    if (detail && !picture.naturalWidth) return;
+    const rect = picture.getBoundingClientRect();
+    const x = point ? (point.clientX - rect.left) / rect.width : 0.5;
+    const y = point ? (point.clientY - rect.top) / rect.height : 0.5;
+    if (detail) {
+      const width = Math.max(rect.width * 2, Math.min(picture.naturalWidth, rect.width * 4));
+      viewer.style.setProperty('--detail-width', width + 'px');
+    }
+    viewer.classList.toggle('detail', detail);
+    viewer.scrollLeft = detail ? x * picture.width - viewer.clientWidth / 2 : 0;
+    viewer.scrollTop = detail ? y * picture.height - viewer.clientHeight / 2 : 0;
+    const label = detail ? '适合屏幕' : '放大查看';
+    zoom.querySelector('span').textContent = label;
+    zoom.setAttribute('aria-label', label);
+    zoom.setAttribute('aria-pressed', String(detail));
+    zoom.title = detail ? '适合屏幕（Esc）' : label;
+    picture.setAttribute('aria-label', picture.alt + '，' + label);
+    picture.title = detail ? '拖动查看，点击还原' : '点击放大';
+  }
+
+  function showPage() {
+    const hash = location.hash.replace(/^#(\d)$/, '#0$1');
+    const index = Math.max(0, links.findIndex(link => link.hash === hash));
+    const focused = document.activeElement === picture;
+    picture = pictures[index];
+    pictures.forEach((img, i) => img.parentElement.classList.toggle('current', i === index));
+    links.forEach(link => link.removeAttribute('aria-current'));
+    links[index].setAttribute('aria-current', 'page');
+    links[index].scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    previous.hash = links[(index + links.length - 1) % links.length].hash;
+    next.hash = links[(index + 1) % links.length].hash;
+    const number = links[index].hash.slice(1);
+    document.getElementById('number').textContent = number;
+    document.getElementById('original').href = picture.getAttribute('src');
+    document.getElementById('download').href = picture.getAttribute('src');
+    document.title = number + ' · ' + links[index].textContent + ' · dolphin';
+    setDetail(false);
+    if (focused) picture.focus({ preventScroll: true });
+  }
+
+  const isDetail = () => viewer.classList.contains('detail');
+  zoom.addEventListener('click', () => setDetail(!isDetail()));
+  window.addEventListener('hashchange', showPage);
+  window.addEventListener('keydown', event => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (event.key === 'ArrowLeft') location.hash = previous.hash;
+    else if (event.key === 'ArrowRight') location.hash = next.hash;
+    else if (event.key === 'Escape' && isDetail()) setDetail(false);
+    else if (event.target === picture && (event.key === 'Enter' || event.key === ' ')) setDetail(!isDetail());
+    else return;
+    event.preventDefault();
+  });
+
+  // 触屏沿用原生滚动。鼠标拖动后松手时，避免把它当成单击。
+  let drag, moved = false;
+  viewer.addEventListener('pointerdown', event => {
+    moved = false;
+    if (!isDetail() || event.target !== picture || event.pointerType !== 'mouse' || event.button !== 0) return;
+    drag = { x: event.clientX, y: event.clientY, left: viewer.scrollLeft, top: viewer.scrollTop };
+    picture.setPointerCapture(event.pointerId);
+  });
+  viewer.addEventListener('pointermove', event => {
+    if (!drag) return;
+    const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
+    if (!moved && Math.hypot(dx, dy) < 4) return;
+    moved = true;
+    viewer.scrollLeft = drag.left - dx;
+    viewer.scrollTop = drag.top - dy;
+  });
+  viewer.addEventListener('lostpointercapture', () => { drag = null });
+  viewer.addEventListener('click', event => {
+    if (event.target === picture && !moved) setDetail(!isDetail(), event.detail ? event : null);
+  });
+  showPage();
+</script>
+</body>
+</html>

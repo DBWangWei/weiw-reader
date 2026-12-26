@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>计数器</title>
+  <script type="application/json" id="dolphin-program">
+  {
+    "version": 1,
+    "name": "计数器",
+    "actions": {
+      "increment": {"label": "增加", "query": ["1", "2", "5"]},
+      "decrement": {"label": "减少", "query": ["1", "2", "5"]},
+      "setCount": {"label": "设为", "query": [
+        "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10",
+        "11", "12", "13", "14", "15", "16", "17", "18", "19", "20"
+      ]},
+      "reset": {"label": "归零"}
+    }
+  }
+  </script>
+  <style>
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #f8f6ed; color: #123f3c; }
+    main { width: min(88vw, 340px); text-align: center; }
+    h1 { font: 700 20px "Songti SC", serif; letter-spacing: .18em; }
+    div { display: flex; align-items: center; justify-content: space-between; }
+    output { font: bold min(28vw, 108px)/1.4 "Avenir Next", sans-serif; font-variant-numeric: tabular-nums; }
+    progress { display: block; width: 100%; height: 14px; accent-color: #08766a;
+      mask: repeating-linear-gradient(90deg, #000 0 calc(5% - 3px), transparent 0 5%); }
+    button { border: 0; border-radius: 50%; cursor: pointer; background: #dbe9df; color: inherit;
+      width: 56px; height: 56px; font-size: 30px; }
+    #plus { background: #08766a; color: white; }
+    #reset { background: none; font-size: 16px; }
+    button:disabled { opacity: .35; cursor: default; }
+    button:enabled:hover { box-shadow: 0 0 0 3px #98c6b5; }
+    button:enabled:active { transform: scale(.94); }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>计数器</h1>
+    <div>
+      <button id="minus" aria-label="减少">−</button>
+      <output aria-label="当前计数">0</output>
+      <button id="plus" aria-label="增加">+</button>
+    </div>
+    <progress aria-label="计数进度" max="20" value="0"></progress>
+    <div>0 <button id="reset">归零</button> 20</div>
+  </main>
+  <script>
+    const minus = document.querySelector('#minus');
+    const plus = document.querySelector('#plus');
+    const reset = document.querySelector('#reset');
+    const progress = document.querySelector('progress');
+    let count = 0;
+
+    function setCount(next) {
+      if (!Number.isInteger(next) || next < 0 || next > progress.max)
+        throw new Error('计数必须为 0 到 20 之间的整数。');
+      count = next;
+      document.querySelector('output').value = count;
+      progress.value = count;
+      minus.disabled = reset.disabled = count === 0;
+      plus.disabled = count === progress.max;
+      window.dispatchEvent(new Event('dolphin-change'));
+    }
+    minus.onclick = () => setCount(count - 1);
+    plus.onclick = () => setCount(count + 1);
+    reset.onclick = () => setCount(0);
+
+    // 每次打开页面只生成一次标识。手动操作和 Dolphin 动作共用同一个计数器。
+    const runId = crypto.randomUUID();
+    const {actions} = JSON.parse(document.querySelector('#dolphin-program').textContent);
+    function availableSteps() {
+      return {
+        increment: actions.increment.query.filter(n => count + Number(n) <= progress.max),
+        decrement: actions.decrement.query.filter(n => count >= Number(n))
+      };
+    }
+    window.dolphinProgram = {
+      snapshot() {
+        return {runId, count, min: 0, max: progress.max, availableSteps: availableSteps()};
+      },
+      discover() {
+        const ops = [];
+        if (count < progress.max) ops.push('increment');
+        if (count > 0) ops.push('decrement');
+        ops.push('setCount');
+        if (count > 0) ops.push('reset');
+        return ops;
+      },
+      invoke({op, query}) {
+        if (op === 'increment' && actions.increment.query.includes(query)) return setCount(count + Number(query));
+        if (op === 'decrement' && actions.decrement.query.includes(query)) return setCount(count - Number(query));
+        if (op === 'setCount' && actions.setCount.query.includes(query)) return setCount(Number(query));
+        if (op === 'reset' && query === '' && count > 0) return setCount(0);
+        throw new Error('当前无法执行此动作，请检查操作和参数。');
+      }
+    };
+    setCount(0);
+  </script>
+</body>
+</html>

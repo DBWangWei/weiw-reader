@@ -38,25 +38,44 @@
         </button>
       </div>
       {{TOOLS}}
+      <div id="recallCover" hidden>
+        <div><span>合上重讲</span><h2>这一步，为什么成立？</h2>
+          <p>从条件开始，把中间的推理讲给我听。</p>
+          <button id="reopenMaterial">回到材料</button></div>
+      </div>
       <div id="canvas"></div>
+      <div id="programs" hidden></div>
       <div class="empty" id="noFile" hidden>
-        <div>打开第一份文档</div>
-        <p>Markdown、HTML、PDF、纯文本、音频或视频</p>
+        <div>打开第一个文件</div>
+        <p>Markdown、HTML 文档或程序、PDF、纯文本、音频或视频</p>
         <button id="firstOpen" class="primary">选择文件</button>
       </div>
-      <footer id="fileStatus"><span id="fileKind"></span><span id="saveNote"></span></footer>
+      <footer id="fileStatus"><span id="fileKind"></span><span id="saveNote"></span><button id="exportAlgorithm" hidden title="将当前演示、输入数据、监视和断点另存为独立 HTML">另存 HTML</button></footer>
     </section>
-    <aside aria-label="Codex 共享对话">
+    <aside aria-label="对话与讲解">
       <div class="bar chat-title">
-        <svg viewBox="0 0 24 24"><path d="M20 11V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12l4-3h4M7 8h9m-9 3h5m2 9 1-3 6-6 2 2-6 6z"/></svg>
-        <strong>共享对话</strong><small id="connection">Codex</small>
-        <a href="/prompts" rel="noopener" target="_blank">提示词 ↗</a>
-        <button id="agentLog" aria-controls="agentLogDialog" aria-expanded="false" title="查看当前文件的请求、回复和工具记录">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h16v18H4zM8 8h8m-8 4h8m-8 4h5"/></svg>日志
-        </button>
-        <button id="agentSettings" aria-haspopup="dialog" title="当前文件的会话、文件共享、联网、工具和批注设置">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4m5 0h9M3 17h9m5 0h4"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/></svg>设置
-        </button>
+        <div class="segments" role="tablist" aria-label="对话模式">
+          <button id="exitLesson" type="button" role="tab" aria-selected="true" aria-controls="chatScroll">对话</button>
+          <button id="teachToggle" type="button" role="tab" aria-selected="false" aria-controls="chatScroll" tabindex="-1">教 Agent</button>
+        </div>
+        <div class="model-status">
+          <button id="connection" type="button" aria-haspopup="dialog" aria-controls="agentSettingsDialog"></button>
+          <span id="connectionState" role="status"></span>
+        </div>
+        <div class="chat-tools">
+          <a href="/prompts" rel="noopener" target="_blank" aria-label="提示词" title="在新窗口中查看提示词">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 4H4v16h16v-9M10 14 20 4m-6 0h6v6"/></svg><span>提示词</span>
+          </a>
+          <button id="exportChat" aria-label="导出" aria-haspopup="dialog" title="选择消息，导出 Markdown 或离线 HTML">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M4 15v5h16v-5"/></svg><span>导出</span>
+          </button>
+          <button id="agentLog" aria-label="日志" aria-controls="agentLogDialog" aria-expanded="false" title="查看当前文件的请求、回复和工具记录">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h16v18H4zM8 8h8m-8 4h8m-8 4h5"/></svg><span>日志</span>
+          </button>
+          <button id="agentSettings" aria-label="设置" aria-haspopup="dialog" title="当前文件的模型、会话、文件共享、联网、工具和批注设置">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4m5 0h9M3 17h9m5 0h4"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/></svg><span>设置</span>
+          </button>
+        </div>
       </div>
       <div class="bar agent-bar">
         <small id="agentSummary"></small>
@@ -67,11 +86,26 @@
         </select>
       </div>
       <div id="agentUsage" class="network-use" role="status" aria-label="当前文件的联网记录" hidden></div>
-      <div id="chatScroll">
+      <div id="learningBar" hidden>
+        <button id="tutorSettings" aria-haspopup="dialog" title="听课学生与打断方式">学生设置</button>
+        <button id="memoryShelf" aria-haspopup="dialog">长期记忆</button>
+        <button id="newLesson" title="保留旧讲解，另起话题">另起话题</button>
+        <button id="learningGraph" aria-haspopup="dialog">知识图</button>
+      </div>
+      <div id="chatScroll" role="tabpanel" aria-labelledby="exitLesson" tabindex="0">
+        <div id="teachWelcome" hidden>
+          <small>先从自己的理解开始</small>
+          <h2>试着教我这一页</h2>
+          <p>说说你认为最关键的一步，以及它为什么成立。我会在没听懂的地方追问。</p>
+          <p class="muted">用文字或语音讲给我听。讲完一段，可以让我反过来讲给你听，再由你指出问题。下课时，我们一起回看哪里需要补充。</p>
+        </div>
         <div id="welcome">
           <span aria-hidden="true">“</span>
           <h2>从一句话开始</h2>
           <p></p>
+          <button data-algorithm data-example="请跳到下一次枢轴归位并暂停，解释分区后的左右两侧。">Act · 枢轴归位 <b>↗</b></button>
+          <button data-algorithm data-example="添加监视表达式 A[j] <= pivot">Act · 监视比较 <b>↗</b></button>
+          <button data-algorithm data-example="请结合当前调用栈，解释这一步发生了什么。">Ask · 解释这一步 <b>↗</b></button>
           <button data-example="概括这部分的核心观点，列出三条要点。">概括要点 <b>↗</b></button>
           <button data-example="请用一个具体例子解释这段话。">举例解释 <b>↗</b></button>
         </div>
@@ -95,6 +129,20 @@
               <div id="referenceList"></div>
             </div>
           </details>
+        </div>
+        <div id="tutorBar" hidden>
+          <div class="tutor-actions">
+            <button id="listenLesson" type="button">语音讲课</button>
+            <button id="speakLesson" type="button" aria-pressed="false">朗读</button>
+            <button id="retellLesson" aria-haspopup="dialog">AI 反讲</button>
+            <button id="reviewLesson" type="button">下课评价</button>
+          </div>
+          <div id="tutorState" role="status"></div>
+          <div id="commentPrompt" hidden>轮到你点评。哪一步成立？哪里有问题？<button id="skipComment">跳过</button></div>
+        </div>
+        <div id="learnStages" aria-label="讲解方式" role="group" hidden>
+          <button data-teach="explain">自己讲</button><button data-teach="hint">给点提示</button>
+          <button data-teach="rebuild">合上重讲</button><button data-teach="transfer">换个条件</button>
         </div>
         <div class="compose-box">
           <textarea id="query" aria-label="问题或操作要求" rows="3" placeholder="输入问题，或描述想做的操作…"></textarea>
@@ -159,11 +207,18 @@
   <dialog id="agentSettingsDialog" aria-labelledby="agentSettingsTitle">
     <h2 id="agentSettingsTitle">助手设置</h2>
     <p id="agentSettingsName"></p>
-    <label class="agent-option"><input id="agentSession" type="checkbox" role="switch" aria-label="持续会话">
-      <span>持续会话<small>让 Codex 接续这份文件的对话。以前发送的正文、引用和工具结果可能继续作为上下文。</small></span>
+    <div class="agent-model-row">
+      <label for="agentModel">对话模型</label>
+      <select id="agentModel" aria-describedby="agentModelHelp agentSessionState"></select>
+      <button type="button" id="agentModelCheck" title="仅向 DeepSeek 获取模型列表，不发送文件或聊天" hidden>检查连接</button>
+    </div>
+    <p id="agentModelResult" class="agent-help" role="status" hidden></p>
+    <p class="agent-help" id="agentModelHelp">发送时，工作台会将问题、文档上下文和工具结果发给<span id="agentProvider"></span>，可能产生 API 费用。<span id="agentModelKey" hidden>使用 DeepSeek 前，请在启动工作台的环境中设置 <code>DEEPSEEK_API_KEY</code> 并重启工作台。请勿在页面输入密钥。</span></p>
+    <label class="agent-option"><input id="agentSession" type="checkbox" role="switch" aria-label="持续会话" aria-describedby="agentSessionHelp">
+      <span>持续会话<small id="agentSessionHelp"></small></span>
     </label>
     <div class="agent-session-row">
-      <small id="agentSessionState"></small>
+      <small id="agentSessionState" role="status"></small>
       <button id="agentReset" aria-pressed="false">重置会话</button>
     </div>
     <label class="agent-option"><input id="agentShared" type="checkbox" role="switch" aria-label="共享文件夹" aria-controls="agentSharedFolder">
@@ -179,8 +234,8 @@
       </div>
       <small>默认使用系统临时目录下的专用文件夹。读取的内容可能发给模型。关闭共享后文件保留，系统可能清理临时目录。</small>
     </div>
-    <label class="agent-option"><input id="agentWeb" type="checkbox" role="switch" aria-label="联网访问">
-      <span>联网访问<small>允许 Codex 搜索公开网页、打开链接。搜索词和网址会发往外部服务。沙箱程序的联网权限在下方单独设置。</small></span>
+    <label class="agent-option"><input id="agentWeb" type="checkbox" role="switch" aria-label="网页搜索" aria-describedby="agentWebHelp">
+      <span>网页搜索<small id="agentWebHelp"></small></span>
     </label>
     <div id="agentAccessWarnings" role="status" hidden>
       <div id="agentCombinedWarning" hidden>同时开启共享和联网后，外部请求可能包含共享文件的信息。</div>
@@ -197,7 +252,7 @@
       <label class="agent-option"><input id="agentBashNetwork" type="checkbox" role="switch" aria-label="Bash 使用 curl 联网" aria-describedby="agentNetworkHelp" disabled>
         <span>curl 联网</span></label>
     </div>
-    <p id="agentNetworkHelp" class="agent-help">先开启对应的编程工具，再单独授权联网。工作台仅代发面向公网的 HTTP(S) GET 和 HEAD 请求。curl 支持 -sS、-f、-L、-I 和 -o。</p>
+    <p id="agentNetworkHelp" class="agent-help">有沙箱时，requests 默认开启，curl 默认关闭。两项都只允许向公开网址发送 HTTP(S) GET 和 HEAD 请求，关闭对应工具会撤销联网权限。curl 支持 -sS、-f、-L、-I 和 -o。</p>
     <p class="agent-help">沙箱只处理临时副本。勾选「全文」才提供完整正文，其他情况仅提供选区或可见文字。输出可能发给模型。</p>
     <label class="agent-option"><input id="agentAuto" type="checkbox" role="switch" aria-label="自动采用批注">
       <span>自动采用批注<small>直接保存 Act 生成的批注。正文修改仍遵循修订确认策略。</small></span>
@@ -216,6 +271,47 @@
       <button id="agentNetworkCancel" autofocus>取消</button>
       <button id="agentNetworkConfirm">了解风险，允许联网</button>
     </div>
+  </dialog>
+  <dialog id="tutorDialog" class="tutor-dialog" data-workshop aria-labelledby="tutorTitle">
+    <form id="tutorForm">
+      <h2 id="tutorTitle">谁来听你讲课？</h2>
+      <label>听众<select name="audience">
+        <option value="beginner">初学者 · 需要解释术语</option><option value="curious">好奇的学生 · 喜欢举例</option>
+        <option value="rigorous">严谨的学生 · 核对每一步</option><option value="interdisciplinary">跨专业学生 · 联系旧知识</option><option value="inventive">爱探索的学生 · 提出新问题</option>
+      </select></label>
+      <label>已学背景<input name="background" maxlength="300" placeholder="例如 大一，学过极限的定义"></label>
+      <label>本次讲解目标<input name="goal" maxlength="300" placeholder="例如 说明单调性在证明中用在哪里"></label>
+      <label>打断方式<select name="interrupt"><option value="natural">自然 · 停顿 2.3 秒后提问</option><option value="silent">不打断 · 手动提交或直接下课</option>
+        <option value="curious">好奇 · 停顿 1.4 秒后追问</option><option value="critical">严谨 · 等 3 秒，优先找漏洞</option>
+        <option value="adaptive">自适应 · 按句尾停顿和上轮回答调整</option></select></label>
+      <label>语音语言<select name="language"><option value="zh-CN">普通话</option><option value="en-US">English (US)</option></select></label>
+      <label class="tutor-check"><input type="checkbox" name="personal">个人学生 · 可调用已授权的长期记忆</label>
+      <p>关闭时只使用本话题。切换后可「另起话题」排除之前已讲过的内容。学生设定保存在本浏览器，讲解目标只用于当前话题。</p>
+      <div class="actions"><button type="button" data-close>取消</button><button class="primary">保存设置</button></div>
+    </form>
+  </dialog>
+  <dialog id="voiceConsent" class="tutor-dialog" data-workshop aria-labelledby="voiceTitle">
+    <h2 id="voiceTitle">开启语音讲课</h2>
+    <p>浏览器可能将音频发给语音服务商。Dolphin 不保存原音，提交的文字会发给模型并留在本机历史和日志里。</p>
+    <p id="voiceTerms"></p>
+    <p>暂停可保留已识别的文字。切换文件会停止听讲。你可以随时改为打字。</p>
+    <div class="actions"><button data-close>取消</button><button class="primary" id="acceptVoice">同意并开始</button></div>
+  </dialog>
+  <dialog id="retellDialog" class="tutor-dialog" data-workshop aria-labelledby="retellTitle">
+    <h2 id="retellTitle">把讲台交给 AI 学生</h2>
+    <p>学生会用本次讲解中的理由试讲。听完后，请你评价这段推理。</p>
+    <label>想让它试讲什么？<textarea id="variant" rows="3" maxlength="800" placeholder="例如 如果从第二项起才单调不减呢？"></textarea></label>
+    <label class="tutor-check"><input type="checkbox" id="challengeLesson">辨错练习 · 请学生故意留一处待核对的错误</label>
+    <div class="actions"><button data-close>取消</button><button id="doRetell" class="primary">开始反讲</button></div>
+  </dialog>
+  <dialog id="memoryDialog" class="tutor-dialog" data-workshop aria-labelledby="memTitle">
+    <h2 id="memTitle">个人学习记忆</h2>
+    <p>只保存你明确选入的知识联系。开启「个人学生」后，讲解时可将最相关的三条发给模型。不会发送原文件或其他课的聊天。撤回只影响后续检索，已发出的消息和日志仍保留。</p>
+    <label class="tutor-check"><input id="useMemory" type="checkbox">个人学生 · 跨课回忆</label>
+    <h3>已允许跨课使用</h3><div id="memList"></div>
+    <h3>从本文件的知识图选入</h3><div id="memAvailable"></div>
+    <p id="memError" role="alert"></p>
+    <div class="actions"><button id="clearMemories">全部撤回</button><button class="primary" data-close>完成</button></div>
   </dialog>
   <dialog id="historyDialog">
     <h2>版本历史</h2>

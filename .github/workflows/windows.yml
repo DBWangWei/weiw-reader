@@ -18,10 +18,12 @@ jobs:
         run: python -m pip install -r requirements-pdf.txt playwright==1.58.0
       - name: Test the reader and Windows launchers without a Codex account
         run: python -m unittest discover -v
+      - name: Replay and debug quicksort
+        run: node --test tests/quicksort.test.cjs tests/chat_export.test.cjs tests/lesson_voice.test.cjs
       - name: Check the Canvas contract against all adapters
-        run: npm exec --yes --package=typescript@5.9.3 -- tsc --allowJs --checkJs --noEmit --target ES2022 --module esnext --lib dom,dom.iterable,es2022 frontend/canvas.d.ts frontend/slide_canvas.js frontend/text_canvas.js frontend/pdf_canvas.js frontend/media_canvas.js frontend/canvas_marks.js frontend/canvas_actions.js
+        run: npm exec --yes --package=typescript@5.9.3 -- tsc --allowJs --checkJs --noEmit --target ES2022 --module esnext --lib dom,dom.iterable,es2022 frontend/canvas.d.ts frontend/slide_canvas.js frontend/text_canvas.js frontend/pdf_canvas.js frontend/media_canvas.js frontend/quicksort.js frontend/algorithm_view.js frontend/algorithm_canvas.js frontend/program_canvas.js frontend/program_bridge.js frontend/canvas_marks.js frontend/canvas_actions.js
         shell: cmd
       - name: Exercise Canvas and chat together in Edge
         env:
           WEIW_TEST_BROWSER: msedge
-        run: python -m unittest tests.canvas_browser tests.text_canvas_browser tests.workspace_browser tests.pdf_browser tests.actions_browser tests.agent_panel_browser tests.media_browser tests.sharing_browser tests.network_browser tests.branding_browser -v
+        run: python -m unittest tests.canvas_browser tests.text_canvas_browser tests.workspace_browser tests.pdf_browser tests.actions_browser tests.agent_panel_browser tests.model_browser tests.slide_models_browser tests.media_browser tests.sharing_browser tests.network_browser tests.branding_browser tests.algorithm_browser tests.portable_algorithm_browser tests.program_browser tests.messages_browser tests.teach_browser tests.tutor_browser -v

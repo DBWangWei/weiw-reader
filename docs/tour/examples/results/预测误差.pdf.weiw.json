@@ -1,0 +1,86 @@
+{
+  "format": "weiw-reader.annotations",
+  "version": 1,
+  "items": [
+    {
+      "kind": "highlight",
+      "color": "yellow",
+      "note": "",
+      "id": "0fb7bf010effc0e5ed9f04c5ea574f6f",
+      "start": 134,
+      "end": 153,
+      "quote": "μ = (a + b + c) / 3",
+      "textHash": "636f7349401916970474053fc4c14613ab256ec9baabf4f69a0b920387faa173"
+    },
+    {
+      "kind": "highlight",
+      "color": "yellow",
+      "note": "",
+      "id": "3eddcfcddc5626709775ac4c473bc525",
+      "start": 164,
+      "end": 195,
+      "quote": "R = max(a, b, c) − min(a, b, c)",
+      "textHash": "636f7349401916970474053fc4c14613ab256ec9baabf4f69a0b920387faa173"
+    },
+    {
+      "kind": "highlight",
+      "color": "green",
+      "note": "",
+      "id": "0f98ee0f1891c43f28a4c0eced59a640",
+      "start": 209,
+      "end": 215,
+      "quote": "R ≥ 10",
+      "textHash": "636f7349401916970474053fc4c14613ab256ec9baabf4f69a0b920387faa173"
+    },
+    {
+      "kind": "highlight",
+      "color": "yellow",
+      "note": "",
+      "id": "8052624fc8f9abd858df649fbab5e58a",
+      "start": 251,
+      "end": 257,
+      "quote": "R = 16",
+      "textHash": "636f7349401916970474053fc4c14613ab256ec9baabf4f69a0b920387faa173"
+    },
+    {
+      "kind": "highlight",
+      "color": "yellow",
+      "note": "",
+      "id": "32e8d3178884bfb6f4c74ba29ad7ec69",
+      "start": 435,
+      "end": 444,
+      "quote": "e = μ − y",
+      "textHash": "636f7349401916970474053fc4c14613ab256ec9baabf4f69a0b920387faa173"
+    },
+    {
+      "kind": "highlight",
+      "color": "yellow",
+      "note": "",
+      "id": "b7f477a67b68061001ad06a27b7fe7c7",
+      "start": 455,
+      "end": 462,
+      "quote": "E = |e|",
+      "textHash": "636f7349401916970474053fc4c14613ab256ec9baabf4f69a0b920387faa173"
+    },
+    {
+      "kind": "highlight",
+      "color": "green",
+      "note": "",
+      "id": "d63b41ac16d90ecc516678f530926a92",
+      "start": 467,
+      "end": 472,
+      "quote": "e < 0",
+      "textHash": "636f7349401916970474053fc4c14613ab256ec9baabf4f69a0b920387faa173"
+    },
+    {
+      "kind": "highlight",
+      "color": "green",
+      "note": "",
+      "id": "41e1210dd5188d82e5476a98c81757ed",
+      "start": 506,
+      "end": 511,
+      "quote": "E ≤ 2",
+      "textHash": "636f7349401916970474053fc4c14613ab256ec9baabf4f69a0b920387faa173"
+    }
+  ]
+}

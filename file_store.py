@@ -23,6 +23,7 @@ FORMATS = {
     ".html": "html",
     ".htm": "html",
     ".txt": "text",
+    ".srt": "text",
     ".pdf": "pdf",
 }
 _CONFLICT = "文件已在工作台外改变，未覆盖。请保留草稿并重新打开文件。"
@@ -110,7 +111,7 @@ class StoredFile:
             self.name = self.path.name
             self.format = FORMATS.get(self.path.suffix.lower())
             if not self.format:
-                raise ReaderError("请打开 Markdown、HTML、TXT 或 PDF 文件。")
+                raise ReaderError("请打开 Markdown、HTML、TXT、SRT 或 PDF 文件。")
             self.doc_id = _digest(os.fsencode(os.path.normcase(self.path)))[:32]
             self.directory = data_dir / "files" / self.doc_id
             self.directory.mkdir(mode=0o700, parents=True, exist_ok=True)

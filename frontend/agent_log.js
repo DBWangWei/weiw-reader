@@ -8,28 +8,31 @@ function createAgentLog({ $:byId, doc, notice, token, modes }) {
   const $ = id => journal.querySelector('#' + id);
   let log, popup, activeId;
   const labels = {
-    queued:'已排队', started:'开始处理', request:'发送请求', response:'模型回复',
+    queued:'已排队', started:'开始处理', request:'发送请求', prompt:'发送请求', response:'模型回复',
     'shared.request':'共享请求', 'shared.result':'共享结果', 'web.request':'搜索请求', 'web.result':'搜索结果',
     'network.request':'请求联网', 'network.sent':'已发出', 'network.result':'联网结果',
     tool:'运行工具', output:'工具输出', session:'助手设置', usage:'用量', info:'运行信息',
     error:'失败', done:'已完成', adopted:'已采用', discarded:'已放弃', interrupted:'已中断',
     preview:'等待确认', 'cli.start':'启动 Codex', 'cli.thread':'会话', 'cli.turn':'模型运行',
-    'cli.usage':'模型用量', 'cli.error':'调用失败', 'cli.done':'调用结束'
+    'cli.usage':'模型用量', 'cli.error':'调用失败', 'cli.done':'调用结束',
+    'deepseek.check':'检查 DeepSeek 连接', 'deepseek.start':'开始调用', 'deepseek.done':'调用结束'
   };
   const fieldNames = {
     prompt:'完整提示词', instruction:'用户指令', answer:'答复', tool:'模型请求的工具',
+    model:'模型标识', modelLabel:'模型名称', elapsed_ms:'耗时（毫秒）', usage:'模型用量',
     code:'代码', stdout:'标准输出', stderr:'错误输出', status:'状态', turn:'调用轮次',
     name:'工具名称', version:'文件版本', suggestion:'动作建议', message:'消息',
-    edits:'修订结果', canvasAction:'画布动作', signals:'偏好信号',
+    teaching:'讲解话题与阶段', connection:'候选知识联系', edits:'修订结果', canvasAction:'画布动作', signals:'偏好信号',
     action:'操作', pythonNetwork:'Python 联网', bashNetwork:'Bash 联网', method:'请求方法', httpStatus:'HTTP 状态码',
-    sent:'已发出', origin:'发起方', index:'文件序号', shared:'共享文件夹', sharedPath:'共享路径', web:'联网访问',
+    sent:'已发出', origin:'发起方', index:'文件序号', shared:'共享文件夹', sharedPath:'共享路径', web:'Codex 网页搜索',
     path:'相对路径', folder:'共享目录', bytes:'字节数', sha256:'内容摘要', overwrite:'允许覆盖',
     fromSandbox:'沙箱源文件', toSandbox:'沙箱目标文件',
     text:'文本', entries:'目录项', created:'新建文件', query:'查询', queries:'查询列表', url:'网址',
     pattern:'查找内容', domains:'域名范围', recency:'时间范围（天）', itemId:'联网操作编号',
     results:'查询结果', result:'结果', error:'错误', parameters:'操作参数'
   };
-  const typeOf = kind => ['request','response'].includes(kind) ? 'model' :
+  const isRequest = kind => kind === 'request' || kind === 'prompt';
+  const typeOf = kind => isRequest(kind) || kind === 'response' ? 'model' :
     ['tool','output','shared.request','shared.result','web.request','web.result','network.request','network.sent','network.result'].includes(kind) ? 'tool' :
     ['error','interrupted','cli.error'].includes(kind) ? 'error' : 'state';
   const elem = (tag, text) => {
@@ -43,9 +46,15 @@ function createAgentLog({ $:byId, doc, notice, token, modes }) {
     reveal:'打开文件夹',shared_list:'列出文件', shared_read:'读取', shared_write:'写入',
     search:'搜索', open_page:'打开网页', find_in_page:'页内查找', other:'联网访问'};
   const failed = data => ['error','failed','denied'].includes(data?.status);
+  // Resolve the recorded ID, even after another model has been chosen for this file.
+  const modelName = data => data.modelLabel ||
+    (data.model && (doc(log.id)?.agent?.models?.find(m => m.id === data.model)?.label || data.model));
   function summaryOf({kind,data}) {
     if (typeof data !== 'object' || !data) return String(data);
-    if (kind === 'session' && 'session' in data) return modes(data);
+    const model = modelName(data);
+    const prefix = model ? model + ' · ' : '';
+    if (kind === 'session' && 'session' in data) return prefix + modes(data);
+    if (kind === 'queued' && data.instruction) return prefix + data.instruction;
     if (kind === 'started') return '文件版本 v' + data.version;
     if (kind === 'discarded') return '未采用修改';
     if (kind === 'adopted' && data.added != null) return (data.automatic ? '自动' : '') + '新增 ' + data.added + ' 条批注';
@@ -54,7 +63,11 @@ function createAgentLog({ $:byId, doc, notice, token, modes }) {
     if (kind === 'cli.turn') return '正在等待模型回复';
     if (kind === 'cli.usage') return '输入 ' + (data.input_tokens ?? '—') +
       ' · 输出 ' + (data.output_tokens ?? '—') + ' tokens';
-    if (kind === 'cli.done') return '耗时 ' + (data.elapsed_ms / 1000).toFixed(1) + ' 秒';
+    if (kind === 'deepseek.start') return model || 'DeepSeek';
+    if (kind === 'cli.done' || kind === 'deepseek.done') {
+      const elapsed = '耗时 ' + (data.elapsed_ms / 1000).toFixed(1) + ' 秒';
+      return prefix + elapsed + (data.usage?.total_tokens != null ? ' · ' + data.usage.total_tokens + ' tokens' : '');
+    }
     if (kind.startsWith('network.')) {
       const outcome = data.sent === false ? '未发出' : failed(data) ? '失败' : data.httpStatus;
       return [data.tool, data.action, outcome, data.method, data.url, data.message].filter(Boolean).join(' · ');
@@ -73,12 +86,13 @@ function createAgentLog({ $:byId, doc, notice, token, modes }) {
     if (kind === 'output' && 'status' in data) {
       return '退出码 ' + data.status + ' · ' + (data.stderr || data.stdout || '无输出');
     }
-    if (kind === 'request' && typeof data.prompt === 'string') {
+    if (isRequest(kind) && typeof data.prompt === 'string') {
       // A second tool turn may have observations after the original request.
       for (const line of data.prompt.split('\n').reverse()) {
         if (!line.startsWith('{"instruction":')) continue;
-        try { return String(JSON.parse(line).instruction); } catch { /* Plain text. */ }
+        try { return prefix + JSON.parse(line).instruction; } catch { /* Plain text. */ }
       }
+      return prefix + data.prompt;
     }
     return String(data.instruction || data.answer || data.message || data.error || data.code ||
       data.stdout || data.stderr || data.prompt || JSON.stringify(data));
@@ -131,7 +145,7 @@ function createAgentLog({ $:byId, doc, notice, token, modes }) {
     const panel = document.createElement('section');
     const meta = document.createElement('div');
     meta.className = 'agent-log-meta';
-    const isPrompt = entry.kind === 'request' && typeof data?.prompt === 'string';
+    const isPrompt = isRequest(entry.kind) && typeof data?.prompt === 'string';
     const ref = elem('span', '#' + seq + (isPrompt && data.turn ? ' · 第 ' + data.turn + ' 轮' : '') +
       (job ? ' · 任务 ' + job.slice(0,8) : ''));
     ref.title = new Date(time).toLocaleString('zh-CN') + (job ? ' · 任务 ' + job : '');
@@ -189,10 +203,10 @@ function createAgentLog({ $:byId, doc, notice, token, modes }) {
     const clock = elem('time', stamp.format(new Date(time)));
     clock.dateTime = time;
     header.append(clock,elem('b',labels[kind] || kind),elem('span',summaryOf(entry).slice(0,260)));
-    if (kind === 'request' && typeof entry.data?.prompt === 'string') {
+    if (isRequest(kind) && typeof entry.data?.prompt === 'string') {
       const copy = elem('button','复制提示词');
       copy.className = 'copy-prompt';
-      copy.title = '复制本轮发给 Codex 的完整提示词';
+      copy.title = '复制本轮发给 ' + (modelName(entry.data) || '模型') + ' 的完整提示词';
       copy.onclick = event => {
         event.preventDefault();
         copyText(copy,entry.data.prompt,() => {
@@ -216,6 +230,7 @@ function createAgentLog({ $:byId, doc, notice, token, modes }) {
     for (const {details, entry} of log.rows) {
       const filter = type.value;
       const matches = !filter || filter === details.dataset.type || filter === entry.kind ||
+        (filter === 'request' && isRequest(entry.kind)) ||
         entry.kind.startsWith(filter + '.') || (filter === 'error' && details.hasAttribute('data-failed'));
       details.hidden = !!(!matches ||
         (q && !(details.firstChild.textContent + ' ' + entry.job + ' ' + (entry.data?.prompt ?? format(entry.data))).toLowerCase().includes(q)));

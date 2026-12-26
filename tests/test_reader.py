@@ -40,6 +40,9 @@ def draft(**updates):
 
 class Workbench(unittest.TestCase):
     def setUp(self):
+        provider = patch("model_catalog.default_model", return_value="codex")
+        provider.start()
+        self.addCleanup(provider.stop)
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.directory = Path(tmp.name)
@@ -216,6 +219,76 @@ class Workbench(unittest.TestCase):
                 )
             )
         self.assertEqual(self.reader.view()["version"], 0)
+
+    def test_chat_edits_stay_out_of_history_and_references_use_visible_answer(self):
+        self.reader.action(send("rev"))
+        state = self.settle()
+        edit = dict(action="editMessage", index=0, revision=0)
+        self.reader.action(dict(edit, role="user", text="整理后的问题"))
+        visible = self.reader.action(dict(edit, role="assistant", text="编辑后的说明"))
+        self.assertEqual(visible["version"], 1)
+        self.assertEqual(visible["history"], state["history"])
+        self.assertEqual(visible["chat"][0]["request"]["message"], "整理后的问题")
+        self.assertEqual(self.reader.journal.state()["chat"][0]["answer"], "答复")
+        self.assertNotIn("整理后的问题", self.reader.output.read_text(encoding="utf-8"))
+        self.assertEqual(self.model.call_count, 1)
+        self.reader.close()
+        reader = Reader(self.source, self.directory)
+        self.addCleanup(reader.close)
+        self.assertEqual(reader.view()["chat"][0]["answer"], "编辑后的说明")
+        self.assertEqual(reader.action(dict(action="undo", base=1))["version"], 2)
+        follow = dict(
+            action="replace",
+            base=2,
+            job="reuse",
+            answerRef=dict(index=0, start=4, end=6),
+            selectedAnswer="说明",
+        )
+        with self.assertRaises(ReaderError):
+            reader.action(follow)
+        follow["answerRef"]["revision"] = 1
+        applied = reader.action(follow)
+        self.assertEqual(applied["blocks"]["a"], "说明 与 ABC")
+        restored = reader.action(dict(edit, role="assistant", text=None, revision=1))
+        self.assertEqual(restored["chat"][0]["answer"], "答复")
+        self.assertEqual(restored["version"], 3)
+        self.assertEqual(restored["blocks"], applied["blocks"])
+        for wrong in (
+            dict(index=1),
+            dict(index=False),
+            dict(index=-1),
+            dict(revision=0),
+        ):
+            with self.assertRaises(ReaderError):
+                reader.action({**edit, "role": "assistant", "text": "旧版", **wrong})
+
+    def test_followup_uses_only_explicitly_cited_chat_edit(self):
+        self.model.return_value = {"answer": "原答复"}
+        for i, text in enumerate(["私下的备注", "回答乙"]):
+            self.reader.action(send("question" + str(i), "为什么？"))
+            self.settle()
+            self.reader.action(
+                dict(
+                    action="editMessage",
+                    index=i,
+                    role="assistant",
+                    text=text,
+                    revision=0,
+                )
+            )
+        self.reader.action(
+            send(
+                "follow",
+                "请解释。",
+                [],
+                answerRef=dict(index=1, revision=1, start=0, end=3),
+                selectedAnswer="回答乙",
+            )
+        )
+        self.settle()
+        prompt = self.model.call_args.args[0]
+        self.assertIn("回答乙", prompt)
+        self.assertNotIn("私下的备注", prompt)
 
     def test_old_question_rebased_or_labeled(self):
         self.model.return_value = draft(a="longer 与 ABC")

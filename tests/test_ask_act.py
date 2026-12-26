@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from errors import ReaderError
-from workspace import Workspace
+from tests.codex_workspace import ManualCodexWorkspace
 
 
 class AskActTests(unittest.TestCase):
@@ -31,7 +31,7 @@ class AskActTests(unittest.TestCase):
         ):
             mock.start()
             self.addCleanup(mock.stop)
-        self.w = Workspace([self.path, self.html], root / "state")
+        self.w = ManualCodexWorkspace([self.path, self.html], root / "state")
         self.addCleanup(self.w.close)
         self.sequence = 0
 

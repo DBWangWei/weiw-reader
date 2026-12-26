@@ -24,6 +24,9 @@ def reply(code="", answer="建议", language="python"):
 
 class AgentRuntime(unittest.TestCase):
     def setUp(self):
+        provider = patch("model_catalog.default_model", return_value="codex")
+        provider.start()
+        self.addCleanup(provider.stop)
         root = tempfile.TemporaryDirectory()
         self.addCleanup(root.cleanup)
         self.home = Path(root.name) / "work"

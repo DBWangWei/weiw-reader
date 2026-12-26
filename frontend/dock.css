@@ -73,7 +73,6 @@
   overflow-wrap: anywhere;
 }
 #copilot .cHead,
-#copilot .brand,
 #copilot .bar,
 #copilot .modes,
 #copilot .quoteTop,
@@ -107,9 +106,15 @@
   padding: 16px 18px 7px;
 }
 #copilot .brand {
-  font: 650 21px/1.4 var(--content-font);
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  column-gap: 8px;
+  font: 650 16px/1.3 var(--content-font);
   color: var(--tm-text);
-  letter-spacing: -0.5px;
+}
+#copilot .brand .glyph {
+  grid-row: 1 / span 2;
 }
 #copilot .brand svg {
   width: 25px;
@@ -125,7 +130,6 @@
   display: flex;
   gap: 6px;
   align-items: center;
-  margin-left: 7px;
 }
 #connection:before {
   content: '';
@@ -324,6 +328,23 @@
   color: var(--tm-primary-ink);
   font-weight: 650;
 }
+#slideModel {
+  min-width: 0;
+  padding: 5px 4px;
+  margin-right: 4px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--tm-primary-ink);
+}
+@media screen and (max-width: 365px) {
+  #copilot .modes button {
+    padding-inline: 6px;
+  }
+  #slideModel {
+    padding-inline: 2px;
+    font-size: 12px;
+  }
+}
 #copilot #submitChat {
   border-radius: 8px;
   color: var(--tm-on-primary);
@@ -381,6 +402,17 @@
   letter-spacing: 0.025em;
   color: var(--tm-primary-ink);
   margin: 0 0 5px;
+}
+#copilot .message-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  flex-wrap: wrap;
+  white-space: normal;
+}
+#copilot .message-heading .message-tools {
+  margin-inline-start: auto;
 }
 #copilot .reply {
   white-space: pre-wrap;
@@ -506,6 +538,14 @@
   }
 }
 @media screen and (max-width: 406px) {
+  #copilot .bar {
+    padding-inline: 8px;
+    gap: 2px;
+  }
+  #copilot .bar button {
+    padding-inline: 5px;
+    font-size: 13px;
+  }
   #toolbar #readerPrint {
     display: none;
   }
@@ -526,9 +566,6 @@
   #copilot #welcome { padding-block: 0; }
   #copilot #welcome .sample { padding-block: 7px; margin-block: 6px; }
   #copilot #welcome .quiet { margin-block: 10px 0; }
-  #copilot .privacy {
-    display: none;
-  }
   #query {
     height: 44px;
   }
@@ -1138,13 +1175,7 @@ body:has(#prefsDialog[open]) {
     gap: 5px;
     padding-inline: 10px;
   }
-  #copilot .brand {
-    font-size: 18px;
-  }
   #copilot .brand svg {
     display: none;
-  }
-  #connection {
-    margin-left: 0;
   }
 }

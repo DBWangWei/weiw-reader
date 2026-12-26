@@ -76,6 +76,49 @@
     activeJobs()
       .filter((j) => j.kind === 'revision')
       .flatMap((j) => j.locked ?? mapped(j.source) ?? []);
+  const speaker = (request) => request.modelLabel || 'Codex';
+  const picker = online ? node('select') : null;
+  if (online) {
+    get('copilot').setAttribute('aria-label', '对话与修订');
+    get('openDock').title = '对话与修订';
+    get('openDock').setAttribute('aria-label', '对话与修订');
+    picker.id = 'slideModel';
+    picker.setAttribute('aria-label', '对话模型');
+    picker.setAttribute('aria-describedby', 'slideModelHelp');
+    picker.title = '对话模型 · 仅对当前讲稿生效';
+    for (const { id, label } of data.models) picker.add(new Option(label, id));
+    get('submitChat').before(picker);
+    picker.onchange = async () => {
+      picker.disabled = true;
+      controls();
+      try {
+        await run({ action: 'setModel', model: picker.value, previousModel: data.model });
+      } finally {
+        picker.disabled = false;
+        syncModel();
+        controls();
+        if (document.activeElement === document.body) picker.focus({ preventScroll: true });
+      }
+    };
+  }
+  function syncModel() {
+    if (!online || picker.disabled) return;
+    for (const [i, model] of data.models.entries()) picker.options[i].disabled = !model.available;
+    picker.value = data.model || '';
+    get('chatBrand').textContent = data.modelLabel || '请选择模型';
+    const current = picker.selectedOptions[0],
+      help = get('slideModelHelp');
+    picker.setAttribute('aria-invalid', String(!current || current.disabled));
+    help.classList.toggle('caution', !current || current.disabled);
+    const hint = !current
+      ? '无法读取此讲稿的模型设置，请重新选择对话模型。'
+      : current.disabled
+        ? '请设置 DEEPSEEK_API_KEY 后重启，或选择 Codex。'
+        : '将问题、引用及关联问答、相关页、同模型近 5 条对话节选和生效偏好发给 ' +
+          data.modelLabel + '，可能产生 API 费用。' +
+          (data.models.some((m) => !m.available) ? '使用 DeepSeek 需设置 DEEPSEEK_API_KEY 后重启。' : '');
+    if (help.textContent !== hint) help.textContent = hint;
+  }
   const { targetProblem } = bridge;
   function controls() {
     const rev = mode(),
@@ -83,8 +126,9 @@
       fromReply = !!quote?.answerRef;
     const problem = quote ? targetProblem(mapped(quote), locks()) : '请先选中需要修订的原文。';
     const blocked = !!(quote && problem);
-    get('submitChat').disabled = !online || !msg || (rev && (!msg.slice(7).trim() || !!problem));
-    get('revMode').disabled = blocked;
+    const ready = online && !picker.disabled && picker.selectedOptions[0]?.disabled === false;
+    get('submitChat').disabled = !ready || !msg || (rev && (!msg.slice(7).trim() || !!problem));
+    get('revMode').disabled = !ready || blocked;
     get('revMode').title = blocked ? problem : '加上 Revise: 并立即提交修订';
     get('useAnswer').hidden = !fromReply;
     get('useAnswer').disabled = !!problem;
@@ -134,7 +178,7 @@
     if (q) {
       const ans = q.answerRef && data.chat[q.answerRef.index];
       get('locate').textContent = ans
-        ? bridge.requestLabel(ans.request) + ' · Codex 回答'
+        ? bridge.requestLabel(ans.request) + ' · ' + speaker(ans.request) + ' 回答'
         : bridge.selectionLabel(q);
       get('quoteText').textContent = q.text;
       get('quoteText').scrollTop = 0;
@@ -151,7 +195,8 @@
     getSelection()?.removeAllRanges();
   }
   const ignoreSelection = () =>
-    !online || drag !== null || answerDialog.open || get('prefsDialog').open;
+    !online || drag !== null || !!document.querySelector('dialog[open]');
+  const answerRevision = (index) => data.chat[index]?.messageEdits?.assistant?.revision ?? 0;
   function answerSelection() {
     if (ignoreSelection()) return;
     const s = getSelection();
@@ -166,7 +211,7 @@
       const text = r.toString();
       if (!text.trim()) return;
       const index = Number(reply.dataset.index);
-      displayQuote({ text, answerRef: { index, ...textOffsets(reply, r) } });
+      displayQuote({ text, answerRef: { index, revision: answerRevision(index), ...textOffsets(reply, r) } });
       const pane = get('conversation'),
         bounds = pane.getBoundingClientRect(),
         rect = r.getBoundingClientRect();
@@ -272,7 +317,7 @@
   function fullReference(index) {
     const item = data.chat[index];
     return {
-      answerRef: { index, start: 0, end: len(item.answer) },
+      answerRef: { index, revision: answerRevision(index), start: 0, end: len(item.answer) },
       text: item.answer,
     };
   }
@@ -290,7 +335,11 @@
       notify('');
       box.focus({ preventScroll: true });
     });
-    cite.title = '将完整回答引用到输入框，继续追问或请 Codex 修订';
+    cite.title = '将完整回答引用到输入框，继续追问或请求修订';
+    if (len(data.chat[index].answer) > 18000) {
+      cite.disabled = true;
+      cite.title = '请选择回答中不超过 18,000 字的片段。';
+    }
     area.append(use, cite, note);
     return area;
   }
@@ -301,7 +350,9 @@
       const index = Number(button.dataset.index),
         item = data.chat[index];
       const note = get('answerReason' + index),
-        problem = targetProblem(item.target, pending);
+        problem = item.answer.length > 18000 && len(item.answer) > 18000
+          ? '请选择回答中不超过 18,000 字的片段。'
+          : targetProblem(item.target, pending);
       const applied = !item.target && last?.request.direct && last.request.answerRef?.index === index;
       const status = applied ? '已替换原文 · v' + last.version : problem;
       button.disabled = !!problem;
@@ -314,7 +365,7 @@
   function openAnswer(index) {
     const item = data.chat[index];
     if (!online || answerDialog.open || targetProblem(item.target, locks())) return;
-    editingAnswer = { index, saving: false, error: '' };
+    editingAnswer = { index, source: fullReference(index), saving: false, error: '' };
     get('answerPage').textContent = bridge.label(item.target);
     get('answerOriginal').textContent = item.sourceText;
     answerDraft.value = item.answer;
@@ -332,6 +383,7 @@
       value = answerDraft.value;
     const size = len(value);
     const issue =
+      (editingAnswer.source.answerRef.revision !== answerRevision(index) && '回答已编辑，请重新打开替换预览。') ||
       targetProblem(item.target, locks()) ||
       (!value.trim()
         ? '请输入替换内容。'
@@ -359,7 +411,7 @@
     updateAnswerEditor();
     if (!editingAnswer || get('applyAnswer').disabled) return;
     const edit = editingAnswer,
-      source = fullReference(edit.index);
+      source = edit.source;
     const replacementText = answerDraft.value === edit.initial ? source.text : answerDraft.value;
     edit.saving = true;
     edit.error = '';
@@ -420,14 +472,58 @@
     getPreferences: () => data.preferences,
   });
 
+  // The journal appends in completion order. Keep its original index as the key
+  // while listing the question/answer pairs in the same order as the chat pane.
+  function orderedEntries(includeJobs = false) {
+    const entries = (data.chat || []).map((item, index) => ({ ...item, index }));
+    if (includeJobs) entries.push(...allJobs());
+    return entries.sort(
+      (a, b) =>
+        (a.request.order ?? (a.index != null ? 0 : Infinity)) -
+        (b.request.order ?? (b.index != null ? 0 : Infinity)),
+    );
+  }
+  const messageKey = (index, role) => index + ':' + role;
+  function messages() {
+    return orderedEntries().flatMap(({ index, kind, request, answer, time, messageEdits }) => {
+      if (request.direct) return [];
+      return ['user', 'assistant'].map((role) => ({
+        key: messageKey(index, role), index, role, kind,
+        modelLabel: speaker(request),
+        file: data.fileName, time: request.sent || time,
+        text: role === 'user' ? request.message : answer,
+        quote: role === 'user' ? request.quote : undefined,
+        edited: !!messageEdits?.[role]?.edited,
+        revision: messageEdits?.[role]?.revision ?? 0,
+      }));
+    });
+  }
+  async function saveMessage({ index, role, revision }, text) {
+    try {
+      accept(await postAction({ action: 'editMessage', index, role, revision, text }));
+    } finally {
+      schedule(80);
+    }
+  }
+  get('exportChat').hidden = !online;
+  const messagesUI = online ? createMessageTools({ messages, save: saveMessage }) : null;
+
+  function messageHeading(item, role, label) {
+    const heading = node('div', 'who message-heading');
+    heading.append(node('span', '', label));
+    if (!item.status && !item.request.direct)
+      messagesUI?.attach(heading, messageKey(item.index, role), role);
+    return heading;
+  }
+
   function createCard(item) {
     const ask = node('div', 'bubble'),
       pair = node('div', 'pair'),
       r = item.request;
     ask.append(
-      node(
-        'div',
-        'who',
+      messageHeading(
+        item,
+        'user',
         bridge.requestLabel(r) + ' · ' +
           (r.direct
             ? '替换原文'
@@ -466,19 +562,10 @@
         }),
       );
     } else if (item.status) {
-      pair.append(
-        node(
-          'div',
-          'who inProgress',
-          item.status === 'queued'
-            ? '已排队…'
-            : r.direct
-              ? '正在替换…'
-              : item.kind === 'question'
-                ? '正在回答…'
-                : '正在修订…',
-        ),
-      );
+      const status = item.status === 'queued'
+        ? '已排队…'
+        : item.kind === 'question' ? '正在回答…' : '正在修订…';
+      pair.append(node('div', 'who inProgress', r.direct ? '正在替换…' : speaker(r) + ' ' + status));
     } else {
       const v = data.history[item.version];
       const revised =
@@ -486,10 +573,10 @@
         v?.kind === 'revision' &&
         (r.job ? v.request.job === r.job : item.time === v.time);
       pair.append(
-        node(
-          'div',
-          'who',
-          (r.direct ? '已替换原文' : 'Codex') +
+        messageHeading(
+          item,
+          'assistant',
+          (r.direct ? '已替换原文' : speaker(r)) +
             (revised ? '　已保存 · v' + item.version : item.kind === 'revision' ? '　未改动' : '　回答'),
         ),
       );
@@ -509,18 +596,13 @@
       (!answerDialog.open &&
         !quote?.answerRef &&
         pane.scrollHeight - pane.clientHeight - pane.scrollTop < 60);
-    const entries = [...(data.chat || []).map((j, index) => ({ ...j, index })), ...allJobs()];
-    entries.sort(
-      (a, b) =>
-        (a.request.order ?? (a.index != null ? 0 : Infinity)) -
-        (b.request.order ?? (b.index != null ? 0 : Infinity)),
-    );
+    const entries = orderedEntries(true);
     get('welcome').hidden = !online || !!entries.length;
     const keep = new Set();
     let prev = null;
     for (const item of entries) {
       const id = item.request.job || 'legacy' + item.index,
-        stage = item.status || 'done';
+        stage = item.status || [item.messageEdits?.user?.revision, answerRevision(item.index)].join(':');
       keep.add(id);
       let card = cards.get(id);
       if (!card || card.dataset.stage !== stage) {
@@ -540,6 +622,7 @@
         cards.delete(id);
       }
     syncAnswerActions();
+    messagesUI?.sync();
     if (follow && !history) {
       pane.scrollTop = pane.scrollHeight;
       const last = log.lastElementChild;
@@ -571,7 +654,8 @@
               run({ action: 'restore', target: v.version });
           }),
         );
-      const label = bridge.requestLabel(r);
+      const label = [bridge.requestLabel(r), v.kind === 'revision' && !r.direct && speaker(r)]
+        .filter(Boolean).join(' · ');
       card.append(top, node('div', 'quiet', fmt(v.time) + (label ? '　·　' + label : '')));
       if (r.quote) card.append(node('blockquote', '', r.quote));
       if (r.message) card.append(node('p', '', r.message));
@@ -596,6 +680,12 @@
     if (!bridge.accept(next)) return;
     data = next;
     window.workshop.state = next;
+    syncModel();
+    const cited = quote?.answerRef;
+    if (cited && (cited.revision ?? 0) !== answerRevision(cited.index)) {
+      displayQuote(null);
+      notify('引用的回答已编辑，请重新选择。');
+    }
     for (const item of [...data.chat, ...data.jobs]) outgoing.delete(item.request.job);
     if (changed) archive();
     refresh();
@@ -677,6 +767,7 @@
       message,
       ...bridge.fields(source),
     };
+    if (!direct) body.model = picker.value;
     if (source?.answerRef) {
       body.answerRef = source.answerRef;
       body.selectedAnswer = source.text;
@@ -688,6 +779,7 @@
       request: {
         ...body,
         direct,
+        modelLabel: data.modelLabel,
         quote: direct ? data.chat[source.answerRef.index].sourceText : source?.text || '',
         sent: new Date().toISOString(),
       },
@@ -788,6 +880,7 @@
     get('openDock').title = '查看启动说明';
     get('openDock').setAttribute('aria-label', '查看启动说明');
   }
+  syncModel();
   setDock(online && !mobile.matches);
   tab(false);
   archive();

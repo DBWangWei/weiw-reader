@@ -10,6 +10,8 @@ import time
 from concurrent.futures import ThreadPoolExecutor, wait
 from pathlib import Path
 
+import deepseek_client
+import model_catalog
 from document import clean_text, packed
 from errors import ReaderError
 from preferences import Preferences, signal_schema
@@ -206,6 +208,17 @@ def _profile(env):
         for key in ("model", "model_reasoning_effort", "cli_auth_credentials_store")
         if isinstance(values.get(key), str) and re.fullmatch(r"[-\w.]+", values[key])
     ]
+
+
+def configured_model():
+    """Report only the model name accepted by the CLI profile filter."""
+    try:
+        for item in _profile(_environment()):
+            if item.startswith("model="):
+                return json.loads(item.partition("=")[2])
+    except (ReaderError, OSError, ValueError):
+        pass
+    return None
 
 
 def _arguments(env, tmp, thread, ephemeral, *, web=False):
@@ -433,31 +446,10 @@ def _failure(err):
     return "Codex 调用未完成，请检查本机 Codex 登录和网络后重试。"
 
 
-def run_codex(
-    prompt,
-    revision,
-    learn=False,
-    *,
-    suggest=False,
-    operations=(),
-    session=None,
-    tools=(),
-    event=None,
-    web=False,
+def reply_schema(
+    revision, learn=False, *, suggest=False, operations=(), tools=(), teaching=False
 ):
-    emit = event or (lambda kind, payload: None)
-    thread = (
-        _thread_id(session["id"])
-        if session is not None and session.get("id") is not None
-        else None
-    )
-    if type(web) is not bool:
-        raise ReaderError("联网设置无效。")
-    if any(
-        name not in ("python", "bash", "shared_list", "shared_read", "shared_write")
-        for name in tools
-    ):
-        raise ReaderError("不支持的沙箱工具。")
+    """One output contract for CLI structured output and API JSON validation."""
 
     def obj(props):
         return {
@@ -469,6 +461,10 @@ def run_codex(
 
     txt = {"type": "string"}
     props = {"answer": txt}
+    if teaching:
+        props["connection"] = obj(
+            {k: txt for k in ("from", "relation", "to", "reason", "boundary")}
+        )
     if revision:
         props["edits"] = {"type": "array", "items": obj({"id": txt, "text": txt})}
     if suggest:
@@ -486,6 +482,44 @@ def run_codex(
         props["tool"] = obj(
             {"name": {"type": "string", "enum": ["none", *tools]}, "code": txt}
         )
+    return obj(props)
+
+
+def run_codex(
+    prompt,
+    revision,
+    learn=False,
+    *,
+    suggest=False,
+    operations=(),
+    session=None,
+    tools=(),
+    event=None,
+    web=False,
+    teaching=False,
+):
+    emit = event or (lambda kind, payload: None)
+    thread = (
+        _thread_id(session["id"])
+        if session is not None and session.get("id") is not None
+        else None
+    )
+    if type(web) is not bool:
+        raise ReaderError("联网设置无效。")
+    if any(
+        name not in ("python", "bash", "shared_list", "shared_read", "shared_write")
+        for name in tools
+    ):
+        raise ReaderError("不支持的沙箱工具。")
+
+    contract = reply_schema(
+        revision,
+        learn,
+        suggest=suggest,
+        operations=operations,
+        tools=tools,
+        teaching=teaching,
+    )
     start = time.monotonic()
     emit(
         "cli.start",
@@ -496,7 +530,7 @@ def run_codex(
         with tempfile.TemporaryDirectory(prefix="reader-") as tmp:
             schema = Path(tmp) / "reply.json"
             last = Path(tmp) / "last.json"
-            schema.write_text(json.dumps(obj(props)), encoding="utf-8")
+            schema.write_text(json.dumps(contract), encoding="utf-8")
             args = _arguments(env, tmp, thread, session is None, web=web)
             code, err, started = _trace(args, tmp, env, prompt, thread, emit, web=web)
             if code or not last.exists():
@@ -543,6 +577,7 @@ QUESTION = "Answer the question in answer. Never apply edits."
 
 
 def respond(state, request, kind, info, settings, template):
+    model = model_catalog.require(request.get("model", model_catalog.CODEX))
     revision = kind == "revision"
     page = request["page"]
     ids = request["ids"]
@@ -573,6 +608,7 @@ def respond(state, request, kind, info, settings, template):
             "answer": item["answer"][:1300],
         }
         for item in state["chat"][-5:]
+        if item["request"].get("model", model_catalog.CODEX) == model
     ]
     rules = "\n\n".join([template, CONTRACT, REVISION if revision else QUESTION])
     payload = dict(
@@ -596,7 +632,14 @@ def respond(state, request, kind, info, settings, template):
             request["origin"]["quote"] if revision else request["answerQuote"]
         )
     payload["activePreferences"] = Preferences.active(settings)
-    result = run_codex(rules + "\n" + packed(payload), revision, settings["enabled"])
+    prompt = rules + "\n" + packed(payload)
+    if model == model_catalog.CODEX:
+        result = run_codex(prompt, revision, settings["enabled"])
+    else:
+        contract = reply_schema(revision, settings["enabled"])
+        result = deepseek_client.complete(
+            model, deepseek_client.prepare_prompt(prompt, contract), contract
+        )
     if not isinstance(result, dict):
         raise ValueError("response")
     answer = clean_text(result.get("answer"), 18000).strip()

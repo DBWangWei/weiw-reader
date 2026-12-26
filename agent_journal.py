@@ -11,6 +11,7 @@ from contextlib import closing
 from pathlib import Path
 from urllib.parse import parse_qs
 
+import model_catalog
 from document import packed
 from errors import ReaderError
 from preferences import _now
@@ -132,7 +133,7 @@ class AgentJournal:
                 "文本日志未能同步。记录已保存在 SQLite，请检查日志路径、权限和磁盘空间。"
             )
 
-    def open(self, doc_id):
+    def open(self, doc_id, *, defaults=None):
         # The workspace holds the document's exclusive lease before recovery.
         with closing(sqlite3.connect(self.path)) as db, db:
             row = db.execute(
@@ -159,11 +160,24 @@ class AgentJournal:
                 )
         with self._write_lock, closing(sqlite3.connect(self.path)) as db:
             self._mirror(db, doc_id)
-        # Existing workspaces gain no new permissions on upgrade.
+        # Fill missing fields on previously saved profiles with their legacy values.
         config = dict.fromkeys(SWITCHES, False)
-        config.update(revision=0, id=None, sharedPath="", sharedIdentity=None)
+        config.update(
+            revision=0,
+            model=model_catalog.CODEX,
+            id=None,
+            sharedPath="",
+            sharedIdentity=None,
+        )
         if row:
             config.update(json.loads(row[0]))
+        elif defaults is not None:
+            config.update(defaults())
+        if (
+            not isinstance(config["model"], str)
+            or config["model"] not in model_catalog.LABELS
+        ):
+            raise ReaderError("保存的模型 ID 无效，无法打开助手配置。")
         return config
 
     def network_usage(self, doc_id):
@@ -201,6 +215,8 @@ class AgentJournal:
         if (raw["python"] or raw["bash"]) and not backend:
             raise ReaderError("本机没有可用的隔离环境。未在宿主系统执行代码。")
         config = {k: raw.get(k, False) for k in SWITCHES}
+        previous = old.get("model", model_catalog.CODEX)
+        config["model"] = model_catalog.require(raw.get("model", previous))
         confirmed = raw.get("networkConfirmed", [])
         if not isinstance(confirmed, list) or any(
             k not in NETWORK_SWITCHES for k in confirmed
@@ -218,7 +234,12 @@ class AgentJournal:
         changed = any(
             config[k] != old.get(k, False) for k in ("shared", "web", *NETWORK_SWITCHES)
         ) or (config["shared"] and config["sharedIdentity"] != old["sharedIdentity"])
-        reset = raw.get("reset") or not config["session"] or changed
+        reset = (
+            raw.get("reset")
+            or not config["session"]
+            or changed
+            or config["model"] != previous
+        )
         config.update(revision=old["revision"] + 1, id=None if reset else old["id"])
         config["since"] = (
             _now() if reset or not old["session"] else old.get("since", "")
@@ -229,7 +250,9 @@ class AgentJournal:
             "",
             "session",
             {
-                **{k: config[k] for k in (*SWITCHES, "revision", "sharedPath")},
+                **{
+                    k: config[k] for k in (*SWITCHES, "revision", "sharedPath", "model")
+                },
                 "reset": bool(reset),
                 "id": None,
             },

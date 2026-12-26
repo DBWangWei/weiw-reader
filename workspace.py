@@ -15,21 +15,30 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import agent_runtime
+import codex_client
+import deepseek_client
 import file_links
+import model_catalog
 import sandbox_runner
 from agent_journal import SWITCHES, AgentJournal
+from algorithm_canvas import AlgorithmDocument, standalone_html
 from annotations import MAX_ITEMS, AnnotationStore, check_mark
 from canvas_edits import annotation_movement, plan_edit
 from document import asset, clean_text, packed, themed_page
 from errors import ReaderError
 from file_exchange import READ_TOOLS, WRITE_TOOL, FileExchange
 from file_store import StoredFile
+from learning_store import LearningStore, validate_connection
 from media_canvas import MediaGrant, MediaNotes, capture_media
 from media_source import MEDIA_TYPES, MediaFile, media_url
+from message_edits import MessageEdits
 from pdf_reflow import page_geometry
 from preferences import Preferences, _now
+from program_canvas import NoAnnotations, ProgramDocument, ProgramGrant, open_program
 from shared_files import SharedFolder, default_folder
+from teaching import PRESENTATIONS, lesson_context, recall_for_turn
 from templates import Templates
+from tutor_memory import TutorMemory
 from workspace_model import (
     CONTENT,
     MARKS,
@@ -75,7 +84,7 @@ from tkinter import Tk, filedialog
 root = Tk()
 root.withdraw()
 root.attributes('-topmost', True)
-documents = "*.md *.markdown *.txt *.html *.htm *.pdf"
+documents = "*.md *.markdown *.txt *.srt *.html *.htm *.pdf"
 media = " ".join("*"+x for x in sys.argv[1:])
 filters = [("Documents and media", documents+" "+media), ("Media", media), ("All files","*")]
 print(json.dumps(filedialog.askopenfilenames(parent=root, title="打开文档或音视频",filetypes=filters)))
@@ -195,6 +204,9 @@ class Workspace:
                 if row and row[0] in ("always", "outside", "never")
                 else "outside"
             )
+        self.learning = LearningStore(self.log)
+        self.tutor_memory = TutorMemory(self.log)
+        self.message_edits = MessageEdits(self.log)
         self.journal = AgentJournal(self.log)
         self.agents = {}
         self.network_usage = {}
@@ -203,6 +215,7 @@ class Workspace:
         self.session_queues = {}
         self.retries = {}
         self.backend = sandbox_runner.backend()
+        self.codex_model = codex_client.configured_model()
         try:
             for path in paths:
                 self.open_file(path)
@@ -218,26 +231,32 @@ class Workspace:
     def open_file(self, path):
         path = path.expanduser().absolute()
         source = path.resolve()
-        if any(source == d.path for d in self.docs.values()):
-            return
+        for existing in self.docs.values():
+            if source == existing.path:
+                return existing.doc_id
         if any(source == d.output for d in self.docs.values()):
             raise ReaderError(
                 "这个文件已是当前 PDF 的输出副本，请从原始 PDF 继续编辑。"
             )
         is_media = source.suffix.lower() in MEDIA_TYPES
-        doc = (MediaFile if is_media else StoredFile)(path, self.directory)
+        lab = open_program(source, (AlgorithmDocument,))
+        if lab and lab.doc_id in self.docs:
+            return lab.doc_id
+        doc = lab or (MediaFile if is_media else StoredFile)(path, self.directory)
         if any(doc.output in (d.path, d.output) for d in self.docs.values()):
             doc.close()
             raise ReaderError("输出文件已在工作台中打开，无法同时编辑。")
         try:
-            config = self.journal.open(doc.doc_id)
+            config = self.journal.open(doc.doc_id, defaults=self._agent_defaults)
             self._migrate_shared(doc, config)
             self.agents[doc.doc_id] = config
             usage = self.journal.network_usage(doc.doc_id)
             self.network_usage[doc.doc_id] = set().union(*usage.values())
             self.annotations[doc.doc_id] = (
-                MediaNotes if is_media else AnnotationStore
-            )(doc)
+                NoAnnotations(doc.path)
+                if lab
+                else (MediaNotes if is_media else AnnotationStore)(doc)
+            )
         except Exception:
             doc.close()
             raise
@@ -251,6 +270,29 @@ class Workspace:
                 if k in usage:
                     self.chat[k]["networkUsed"] = sorted(usage[k])
         self.serial += 1
+        return doc.doc_id
+
+    def _agent_defaults(self):
+        """One permission profile across providers, only for an unconfigured file."""
+        sandbox = bool(self.backend)
+        config = dict(
+            model=model_catalog.default_model(),
+            session=True,
+            since=_now(),
+            python=sandbox,
+            bash=sandbox,
+            pythonNetwork=sandbox,
+            autoMarks=True,
+        )
+        try:
+            folder = SharedFolder(Path(self.default_shared), self._protected)
+        except ReaderError:
+            # A missing or unsafe default must never grant access to its parent.
+            return config
+        config.update(
+            shared=True, sharedPath=str(folder.path), sharedIdentity=folder.identity
+        )
+        return config
 
     def _migrate_shared(self, doc, config):
         """Rename only a previously authorized default. A collision never merges folders."""
@@ -353,6 +395,10 @@ class Workspace:
         return dict(
             {k: cfg[k] for k in SWITCHES},
             revision=cfg["revision"],
+            model=cfg["model"],
+            modelLabel=model_catalog.LABELS[cfg["model"]],
+            models=model_catalog.choices(),
+            codexModel=self.codex_model,
             connected=bool(cfg["id"]),
             continueId=None
             if busy
@@ -465,6 +511,7 @@ class Workspace:
             "request": "等待模型",
             "cli.thread": "已连接会话",
             "cli.turn": "模型正在处理",
+            "deepseek.start": "DeepSeek 正在处理",
             "tool": "正在沙箱执行",
             "shared.request": "正在访问共享目录",
             "web.request": "正在查阅网页",
@@ -544,6 +591,9 @@ class Workspace:
                 asset(p)
                 for p in (
                     "workspace.css",
+                    "message_tools.css",
+                    "learning_map.css",
+                    "teach.css",
                     "file_links.css",
                     "text_canvas.css",
                     "pdf_canvas.css",
@@ -561,11 +611,18 @@ class Workspace:
                     "text_canvas.js",
                     "pdf_canvas.js",
                     "media_canvas.js",
+                    "program_canvas.js",
                     "canvas_actions.js",
                     "canvas_tools.js",
                     "agent_log.js",
                     "agent_panel.js",
                     "file_links.js",
+                    "chat_export.js",
+                    "message_tools.js",
+                    "learning_map.js",
+                    "lesson_voice.js",
+                    "tutor.js",
+                    "teach.js",
                     "workspace.js",
                 )
             ),
@@ -591,6 +648,11 @@ class Workspace:
                     opened=self.opened[d.doc_id],
                     name=self.label(d),
                     format=d.format,
+                    **(
+                        dict(program=d.program)
+                        if isinstance(d, ProgramDocument)
+                        else {}
+                    ),
                     mediaUrl=media_url(
                         d.doc_id, self.opened[d.doc_id], d.version, self.token
                     )
@@ -603,6 +665,7 @@ class Workspace:
                     pdfRevised=d.pdf_revised,
                     history=d.history(),
                     annotations=self.annotations[d.doc_id].view(),
+                    learning=self.learning.view(d.doc_id),
                     agent=self.agent_status(d.doc_id),
                 )
                 for d in self.docs.values()
@@ -640,15 +703,21 @@ class Workspace:
                     )
                 return data
 
+            chat = [
+                public(j) for j in sorted(self.chat.values(), key=lambda j: j["time"])
+            ]
+            per_file = {}
+            for item in chat:
+                per_file.setdefault(item["documentId"], []).append(item)
+            for doc_id, items in per_file.items():
+                self.message_edits.apply(doc_id, items)
             return dict(
                 serial=self.serial,
                 policy=self.policy,
                 documents=documents,
+                tutorMemory=self.tutor_memory.view(),
                 jobs=[public(j) for j in self.jobs.values()],
-                chat=[
-                    public(j)
-                    for j in sorted(self.chat.values(), key=lambda j: j["time"])
-                ],
+                chat=chat,
             )
 
     @staticmethod
@@ -680,6 +749,19 @@ class Workspace:
 
     def action(self, raw):
         action = raw.get("action")
+        if action == "checkDeepSeek":
+            with self.lock:
+                key = self.check_opened(raw).doc_id
+            # Do not hold the workspace lock during a network request.
+            try:
+                deepseek_client.check_connection()
+            except ReaderError as exc:
+                self.journal.append(
+                    key, "", "deepseek.check", dict(ok=False, message=str(exc))
+                )
+                raise
+            self.journal.append(key, "", "deepseek.check", dict(ok=True))
+            return dict(ok=True)
         if action == "sharedFile":
             return file_links.handle(self, raw)
         if action == "revealShared":
@@ -692,12 +774,24 @@ class Workspace:
             try:
                 paths = choose_files()
                 with self.lock:
-                    for path in paths:
-                        self.open_file(path)
-                return self.view()
+                    selected = [self.open_file(path) for path in paths]
+                    result = self.view()
+                    if selected:
+                        result["selectedDocument"] = selected[0]
+                    return result
             finally:
                 self.picker.release()
         with self.lock:
+            if action == "programFrame":
+                doc = self.check_opened(raw)
+                if not isinstance(doc, ProgramDocument):
+                    raise ReaderError("请打开支持交互的 HTML 程序。")
+                return dict(html=doc.frame())
+            if action == "exportAlgorithm":
+                doc = self.check_opened(raw)
+                if not isinstance(doc, AlgorithmDocument):
+                    raise ReaderError("请先打开一个算法演示。")
+                return dict(html=standalone_html(raw.get("demo")))
             if action == "template":
                 return self.templates.edit(raw)
             if (
@@ -725,6 +819,8 @@ class Workspace:
                 self.check_base(doc, raw.get("base"))
                 self.adopt(doc, raw)
             elif action in ("annotate", "canvasEdit"):
+                if isinstance(doc, ProgramDocument):
+                    raise ReaderError("交互程序不支持修改正文或批注。")
                 self.check_base(doc, raw.get("base"))
                 if raw.get("view") not in ("preview", "source") or (
                     doc.format == "pdf" and not doc.text.strip()
@@ -770,6 +866,8 @@ class Workspace:
             elif action in ("edit", "restore"):
                 doc = self.get(raw.get("documentId"))
                 self.check_base(doc, raw.get("base"))
+                if isinstance(doc, ProgramDocument):
+                    raise ReaderError("交互程序不支持修改正文。")
                 if isinstance(doc, MediaFile):
                     raise ReaderError("无法修改媒体原件。")
                 self.check_locks(doc)
@@ -804,6 +902,33 @@ class Workspace:
                 else:
                     self.event(job, "discarded", dict(action=action))
                     del self.jobs[job["id"]]
+            elif action in ("rememberEdge", "forgetMemory", "clearMemories"):
+                doc = self.check_opened(raw)
+                self.tutor_memory.change(doc.doc_id, raw)
+                self.journal.append(
+                    doc.doc_id,
+                    "",
+                    "info",
+                    dict(
+                        action=action,
+                        revision=raw.get("revision"),
+                        id=raw.get("id") or raw.get("edgeId"),
+                    ),
+                )
+            elif action in ("saveConnection", "deleteConnection", "reviewConnection"):
+                doc = self.check_opened(raw)
+                self.learning.change(doc.doc_id, raw)
+            elif action == "editMessage":
+                doc = self.check_opened(raw)
+                key = raw.get("messageId")
+                item = self.chat.get(key) if isinstance(key, str) else None
+                if (
+                    not item
+                    or item["documentId"] != doc.doc_id
+                    or item["kind"] not in ("question", "revision", "act")
+                ):
+                    raise ReaderError("未找到这份文件中已完成的对话。")
+                self.message_edits.save(doc.doc_id, key, raw)
             elif action in ("send", "replace"):
                 self.submit(raw)
             else:
@@ -827,6 +952,12 @@ class Workspace:
             raise ReaderError("已经采用或正在核对这条建议。")
         suggestion = entry["suggestion"]
         op = suggestion["op"]
+        if isinstance(doc, ProgramDocument):
+            if raw.get("runId") != suggestion["runId"]:
+                raise ReaderError("这条建议来自另一组数据。")
+            self.event(entry, doc.format + ".applied", suggestion)
+            self.record_adoption(key)
+            return
         if isinstance(doc, MediaFile):
             if (
                 op != "note"
@@ -956,6 +1087,8 @@ class Workspace:
                 else self.get(ref.get("documentId"))
             )
             self.check_base(other, ref.get("version"))
+            if isinstance(other, ProgramDocument):
+                raise ReaderError("请在程序标签中直接提问。")
             if isinstance(other, MediaFile):
                 raise ReaderError("音视频没有可供引用的正文。")
             if other.format == "pdf" and not other.text.strip():
@@ -996,6 +1129,12 @@ class Workspace:
             raw.get("continueId") or raw.get("writeAccess") not in (None, "view")
         ):
             raise ReaderError("Ask 只允许提问。")
+        lesson = None
+        if "teach" in raw:
+            if mode != "ask" or direct or raw.get("answerId") or raw.get("refs"):
+                raise ReaderError("学习模式仅限本文件的只读讲解。")
+            self.check_opened(raw)
+            teach, lesson = lesson_context(doc.doc_id, jid, raw["teach"], self.chat)
         revision = direct or (legacy and instruction.startswith("Revise:"))
         suggest = mode == "act" or (legacy and raw.get("suggestAction") is True)
         if suggest and (
@@ -1021,6 +1160,12 @@ class Workspace:
                 raise ReaderError("对照原件时仅可就选区或可见内容提问。")
         elif view not in ("preview", "source"):
             raise ValueError("view")
+        lab = isinstance(doc, ProgramDocument)
+        program_state = None
+        if lab:
+            self.check_opened(raw)
+            if legacy or direct:
+                raise ReaderError("交互程序只接受 Ask 或 Act。")
         media = isinstance(doc, MediaFile)
         media_state = None
         if media:
@@ -1057,6 +1202,8 @@ class Workspace:
                 raise ReaderError("请切回引用回答时的原始视图，再提交 Act。")
             view = item["view"]
             if not direct:
+                item = item.copy()
+                self.message_edits.apply(doc.doc_id, [item])
                 excerpt = clean_text(
                     raw.get("answerQuote") or item["answer"], MAX_CONTEXT
                 )
@@ -1070,13 +1217,17 @@ class Workspace:
                 )
             if (
                 not media
+                and not lab
                 and (revision or suggest)
                 and (not target or view == "original")
             ):
                 raise ReaderError("没有有效的原文选区，请重新选择要替换的文字。")
         else:
             target = None
-        if media:
+        if lab:
+            program_state, quote = doc.capture(raw)
+            target = None
+        elif media:
             media_state, target, quote = capture_media(doc, raw, target)
         elif not parent and not direct:
             target, quote = capture(doc, raw)
@@ -1126,6 +1277,28 @@ class Workspace:
             self.propose(job, doc, *proposal)
             return
         cfg = self.agents[doc.doc_id]
+        model = model_catalog.require(cfg["model"])
+        if raw.get("model", model_catalog.CODEX) != model:
+            raise ReaderError("模型已在其他窗口切换，请核对当前模型后重新提交。")
+        job.update(model=model, modelLabel=model_catalog.LABELS[model])
+        if lesson:
+            root = self.chat.get(teach["lesson"])
+            if root and root.get("model", model_catalog.CODEX) != model:
+                raise ReaderError(
+                    "这次讲解使用了另一模型。请另起话题，或切回原模型再继续。"
+                )
+            if any(
+                j["documentId"] == doc.doc_id
+                and j.get("teach", {}).get("lesson") == teach["lesson"]
+                and j["status"] in ("queued", "running")
+                for j in self.jobs.values()
+            ):
+                raise ReaderError("请等待本话题的上一次回答，或另起话题。")
+            recall_for_turn(self.tutor_memory, teach, lesson, instruction, quote or "")
+            job["teach"] = teach
+            cfg = dict(
+                cfg, session=False, python=False, bash=False, web=False, shared=False
+            )
         persistent = cfg["session"] and view != "original"
         tools = tuple(t for t in ("python", "bash") if cfg[t] and view != "original")
         if tools and not self.backend:
@@ -1157,10 +1330,16 @@ class Workspace:
             )
             suggest = job["suggestAction"] = True
             job["continued"] = previous["id"]
+        # Ask sees capabilities as data. Only Act receives a grant to propose one.
+        discovery = doc.grant(program_state, raw.get("available", [])) if lab else None
         grant = None
         if suggest:
             grant = (
-                MediaGrant.discover(media_state, target, raw.get("writeAccess", "view"))
+                discovery
+                if lab
+                else MediaGrant.discover(
+                    media_state, target, raw.get("writeAccess", "view")
+                )
                 if media
                 else act_grant(
                     doc,
@@ -1177,7 +1356,7 @@ class Workspace:
                 if retry:
                     job["_policy"] = "always"
         has_sandbox = bool(tools)
-        web = cfg["web"] and view != "original"
+        web = model == model_catalog.CODEX and cfg["web"] and view != "original"
         network = tuple(t for t in tools if cfg[t + "Network"])
         exchange = None
         if cfg["shared"] and view != "original":
@@ -1189,8 +1368,18 @@ class Workspace:
                 tools += (WRITE_TOOL,)
         prefs = Preferences(self.directory / "preferences.json", doc.doc_id)
         settings = prefs.state()
+        if lesson:
+            settings["enabled"] = False
         template, _ = self.templates.capture(
-            "media"
+            "observer"
+            if lesson and teach["stage"] == "review"
+            else "retell"
+            if lesson and teach["stage"] in (*PRESENTATIONS, "comment")
+            else "teach"
+            if lesson
+            else doc.format
+            if lab
+            else "media"
             if media
             else "act"
             if mode == "act"
@@ -1216,7 +1405,10 @@ class Workspace:
             template,
             settings,
             surroundings=surroundings,
+            lesson=lesson,
             media=media_state,
+            program_state=program_state,
+            program_actions=discovery.actions if discovery else None,
             grant=grant,
             has_sandbox=has_sandbox,
             tool_rules=agent_runtime.rules(
@@ -1226,6 +1418,7 @@ class Workspace:
             else "",
         )
         job.update(
+            session=persistent,
             _auto=bool(grant and grant.may_mark and cfg["autoMarks"] and not retry),
             _annotation_revision=self.annotations[doc.doc_id].revision,
             phase="等待前一轮会话"
@@ -1240,6 +1433,8 @@ class Workspace:
             "queued",
             dict(
                 instruction=instruction,
+                model=model,
+                modelLabel=job["modelLabel"],
                 version=doc.version,
                 session=persistent,
                 tools=tools,
@@ -1248,7 +1443,8 @@ class Workspace:
                 sharedPath=cfg["sharedPath"] if exchange else None,
                 scope=raw.get("scope"),
                 action=suggest,
-                mode=mode or kind,
+                mode="teach" if lesson else mode or kind,
+                teaching=job.get("teach"),
                 writeAccess=grant.access if grant else "edit" if revision else "view",
                 operations=grant.ops if grant else (),
                 policy=job["_policy"],
@@ -1311,6 +1507,25 @@ class Workspace:
             default=None,
         )
         context = dict(currentVersion=self.docs[key].version, activeMarks=counts)
+        cfg = self.agents[key]
+        if cfg["model"] != model_catalog.CODEX and cfg["id"]:
+            # DeepSeek chat completions are stateless. Replay only this file's
+            # completed ordinary turns in the current locally delimited session.
+            turns = sorted(
+                (
+                    m
+                    for m in self.chat.values()
+                    if m["documentId"] == key
+                    and m.get("session")
+                    and m.get("model") == cfg["model"]
+                    and m["time"] >= cfg["since"]
+                ),
+                key=lambda m: m["time"],
+            )
+            context["recentTurnsAsData"] = [
+                dict(user=m["instruction"][:2000], assistant=m["answer"][:3000])
+                for m in turns[-6:]
+            ]
         if latest:
             suggestion = latest.get("suggestion") or {}
             context["lastAction"] = dict(
@@ -1367,6 +1582,11 @@ class Workspace:
         suggestion = program or grant.validate(result.get("canvasAction"))
         op = suggestion["op"] if suggestion else "none"
         job["operation"] = op
+        if isinstance(grant, ProgramGrant):
+            if program:
+                raise ReaderError("交互程序不能采用工具生成的文档改动。")
+            job["suggestion"] = suggestion
+            return None
         if isinstance(grant, MediaGrant):
             if program:
                 raise ReaderError("不能将程序写入媒体。")
@@ -1467,9 +1687,10 @@ class Workspace:
                 job["status"] = "running"
                 self.serial += 1
                 cfg = self.agents[key]
-                session = (
-                    ({"id": cfg["id"]} if cfg["id"] else {}) if persistent else None
-                )
+                model = job["model"]
+                session = None
+                if persistent and model == model_catalog.CODEX:
+                    session = {"id": cfg["id"]} if cfg["id"] else {}
                 if persistent:
                     prompt = (
                         "Current workspace facts override earlier turns. Apply only this turn's permissions.\n"
@@ -1491,18 +1712,33 @@ class Workspace:
                 source,
                 whole,
                 exchange=exchange,
+                model=model,
+                teaching=bool(job.get("teach")),
                 web=web,
                 network=network,
             )
             with self.lock:
-                if session and cfg["id"] != session["id"]:
-                    updated = dict(cfg, id=session["id"])
+                next_id = session["id"] if session else cfg["id"]
+                if persistent and model != model_catalog.CODEX and not next_id:
+                    next_id = "local-" + secrets.token_hex(16)
+                if cfg["id"] != next_id:
+                    updated = dict(cfg, id=next_id)
                     self.journal.save(key, updated)
                     self.agents[key] = updated
                 doc = self.get(key)
                 job["answer"] = clean_text(
                     result["answer"], MAX_CONTEXT, empty=bool(program)
                 )
+                if job.get("teach") and job["teach"]["stage"] not in (
+                    *PRESENTATIONS,
+                    "review",
+                ):
+                    try:
+                        job["connection"] = validate_connection(
+                            result.get("connection")
+                        )
+                    except (ValueError, ReaderError):
+                        job["warning"] = "候选联系格式无效，仍可手动整理这次讲解。"
                 proposal = None
                 if grant:
                     proposal = self.act(
@@ -1596,6 +1832,7 @@ class Workspace:
                 "done",
                 dict(
                     answer=job["answer"],
+                    model=job.get("model"),
                     version=job.get("version"),
                     operation=job.get("operation"),
                     suggestion=job.get("suggestion"),

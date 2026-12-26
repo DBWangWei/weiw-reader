@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from errors import ReaderError
-from workspace import Workspace
+from tests.codex_workspace import ManualCodexWorkspace
 
 
 def suggestion(op, text="", query="", color=""):
@@ -30,7 +30,7 @@ class CanvasActions(unittest.TestCase):
         ):
             mock.start()
             self.addCleanup(mock.stop)
-        self.w = Workspace([self.path], self.path.parent / "state")
+        self.w = ManualCodexWorkspace([self.path], self.path.parent / "state")
         self.addCleanup(self.w.close)
 
     def launch(self, args, tmp, env, prompt):

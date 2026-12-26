@@ -203,5 +203,84 @@ export interface CanvasActions {
   move(range: TextRange, destination: number): Promise<void>;
 }
 declare global {
-  interface Window { readonly canvasActions: CanvasActions | null }
+  interface Window { readonly canvasActions: CanvasActions | AlgorithmActions | ProgramActions | null; dolphinProgram?: DolphinProgram }
+}
+
+/** A step belongs to one immutable input run. No range or document write target. */
+export type AlgorithmEvent = 'pivot'|'compare'|'swap'|'place'|'call'|'return'|'done';
+export type AlgorithmOp = 'stepInto'|'stepOver'|'stepOut'|'stepBack'|'seek'|'reset'|'reverse'|'play'|'pause'|
+  'speed'|'runTo'|'runToLine'|'playUntil'|'breakpoint'|'watch'|'unwatch';
+export type AlgorithmState = Readonly<{
+  runId:string; index:number; last:number; initial:number[]; array:number[];
+  line:number; code:readonly string[]; event:AlgorithmEvent|'start'|'step'; comparisons:number; swaps:number;
+  frameIndex:number; stack:{name:string;line:number;locals:Record<string,number>}[];
+  selection:null|{kind:'line'|'frame'|'index';index:number};
+  watches:{expression:string;value:number|boolean|null;error:string}[];
+  breakpoints:number[]; speed:number; playing:boolean; direction:number;
+  nextEvents:Partial<Record<AlgorithmEvent,number>>; nextLines:Record<string,number>;
+}>;
+export interface AlgorithmActions extends Pick<Canvas,'ref'|'getSelection'|'getLocation'|'read'> {
+  discover(): readonly AlgorithmOp[];
+  stateForAgent(): AlgorithmState;
+  makeVisible(location:Location):boolean;
+  init(seed?:number,count?:number):void;
+  load(data:readonly number[]):void;
+  loadFile(file:File):Promise<void>;
+  selectLine(line:number):void;
+  selectFrame(index:number):void;
+  selectIndex(index:number):void;
+  clearSelection():void;
+  stepInto():void;
+  stepOver():void;
+  stepOut():void;
+  stepBack():void;
+  reset():void;
+  reverse():void;
+  seek(step:number):void;
+  play():void;
+  pause():void;
+  speed(rate:0.5|1|2|4):void;
+  playUntil(event:AlgorithmEvent):void;
+  runTo(event:AlgorithmEvent):void;
+  runToLine(line:number):void;
+  breakpoint(line:number):void;
+  watch(expression:string):void;
+  unwatch(expression:string):void;
+}
+export type AlgorithmDemo = Readonly<{
+  version:1;algorithm:'quicksort';input:readonly number[]|{seed:number;count:number};
+  step:number;speed:number;breakpoints:readonly number[];watches:readonly string[];
+}>;
+export interface AlgorithmCanvas extends Canvas {
+  exportDemo():AlgorithmDemo;
+  readonly actions: AlgorithmActions;
+  stateForAgent():AlgorithmState;
+  applySuggestion(item:{op:AlgorithmOp;runId:string;origin:number;query:string;wasSet?:boolean}):void;
+  dispose():void;
+}
+
+/** Implemented by the standalone program in its own document. */
+export type ProgramManifest = {
+  version:1; name:string;
+  actions:Record<string,{label:string;query?:'text'|readonly string[]}>;
+};
+export type ProgramState = {runId:string;[key:string]:unknown};
+export interface DolphinProgram {
+  snapshot():ProgramState;
+  discover():readonly string[];
+  invoke(action:{op:string;query:string;runId:string;origin?:number;wasSet?:boolean}):void|Promise<void>;
+  connect?():void;
+  selection?():string;
+  clearSelection?():void;
+  suspend?():void|Promise<void>;
+  theme?(id:string):void;
+  exportDemo?():AlgorithmDemo;
+}
+/** Asynchronous, host-side proxy. A file never installs methods on the host. */
+export interface ProgramActions extends Pick<Canvas,'ref'|'getSelection'|'getLocation'|'read'> {
+  stateForAgent():ProgramState|null;
+  discover():readonly string[];
+  invoke(op:string,query?:string):Promise<unknown>;
+  makeVisible(loc:Location):boolean|Promise<boolean>;
+  clearSelection():Promise<void>;
 }

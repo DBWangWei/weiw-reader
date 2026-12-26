@@ -22,6 +22,9 @@ class MediaCanvasTests(unittest.TestCase):
     note = operation("note", text="重点复习", color="green")
 
     def setUp(self):
+        provider = patch("model_catalog.default_model", return_value="codex")
+        provider.start()
+        self.addCleanup(provider.stop)
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.path = Path(tmp.name).resolve() / "访谈 01.mp4"

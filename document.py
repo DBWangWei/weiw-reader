@@ -52,8 +52,9 @@ def atomic_write(path, data):
 
 
 class _DataScripts(HTMLParser):
-    def __init__(self):
+    def __init__(self, ids):
         super().__init__()
+        self.ids = ids
         self.values = {}
         self.key = None
 
@@ -62,7 +63,7 @@ class _DataScripts(HTMLParser):
         if (
             tag == "script"
             and props.get("type") == "application/json"
-            and props.get("id") in ("readerBlocks", "localSnapshot")
+            and props.get("id") in self.ids
         ):
             self.key = props["id"]
             if self.key in self.values:
@@ -87,17 +88,24 @@ def _unique(pairs):
     return result
 
 
+def html_data(raw, *ids):
+    """Read only named, non-executable JSON data blocks from an HTML document."""
+    parser = _DataScripts(ids)
+    parser.feed(raw)
+    parser.close()
+    return {
+        key: json.loads(value, object_pairs_hook=_unique)
+        for key, value in parser.values.items()
+    }
+
+
 def load_document(path):
     try:
         raw = path.read_text(encoding="utf-8-sig")
         if path.suffix.lower() == ".html":
-            parser = _DataScripts()
-            parser.feed(raw)
-            parser.close()
-            info = json.loads(parser.values["readerBlocks"], object_pairs_hook=_unique)
-            changes = json.loads(
-                parser.values.get("localSnapshot", "{}"), object_pairs_hook=_unique
-            ).get("blocks", {})
+            blocks = html_data(raw, "readerBlocks", "localSnapshot")
+            info = blocks["readerBlocks"]
+            changes = blocks.get("localSnapshot", {}).get("blocks", {})
             for key, text in changes.items():
                 info[key]["text"] = text
         else:
@@ -174,13 +182,19 @@ def themed_page(name):
 
 
 def render_document(info, boot):
+    styles = ["dock.css"]
+    scripts = ["preferences.js"]
+    if boot.get("token"):
+        styles.append("message_tools.css")
+        scripts.extend(("chat_export.js", "message_tools.js"))
+    scripts.append("chat.js")
     fragments = {
         "READER_BLOCKS": packed(info),
         "LOCAL_SNAPSHOT": packed(boot),
         "PANEL": asset("panel.html"),
         "SLIDE_CANVAS_JS": asset("slide_canvas.js"),
-        "DOCK_CSS": asset("dock.css"),
-        "CHAT_JS": asset("preferences.js") + "\n" + asset("chat.js"),
+        "DOCK_CSS": "\n".join(map(asset, styles)),
+        "CHAT_JS": "\n;\n".join(map(asset, scripts)),
     }
     return re.sub(
         r"\{\{([A-Z_]+)\}\}", lambda m: fragments[m[1]], themed_page("reader.html")
