@@ -1,6 +1,6 @@
 # dolphin 的 Canvas 设计
 
-[使用说明](README.md#多文件工作台) · [接口定义](frontend/canvas.d.ts) · [适配器与版本协议](docs/canvas.md) · [Canvas 能力发现提案](docs/capabilities.md) · [设计问答](docs/design.md) · [开发清单](TODO.md)
+[使用说明](README.md#多文件工作台) · [Canvas 接口与动作速查](docs/canvas-api.md) · [接口定义](frontend/canvas.d.ts) · [适配器与版本协议](docs/canvas.md) · [Canvas 能力发现提案](docs/capabilities.md) · [设计问答](docs/design.md) · [开发清单](TODO.md)
 
 本文跟踪多文件工作台的可用功能和设计取舍。修改动作时，请同时更新对应的接口、写入范围、持久化行为和测试。文末单独列出设想，避免把计划当作已有功能。
 

@@ -45,7 +45,10 @@
 #aboutDialog .about-icon {
   width:clamp(96px,21vh,160px); max-width:45%; height:auto; margin:0 auto 16px;
 }
-#aboutDialog a { color:var(--tm-primary-ink); text-decoration:underline; text-underline-offset:3px }
+#aboutDialog a {
+  color:var(--tm-primary-ink); text-decoration:underline; text-underline-offset:3px;
+  white-space:normal; user-select:all;
+}
 #aboutDialog .about-footer {
   display:flex; flex-wrap:wrap; gap:4px 16px; justify-content:space-between;
   color:var(--tm-text-muted); font-size:14px; margin:18px 0 0;

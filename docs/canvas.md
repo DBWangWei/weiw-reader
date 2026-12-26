@@ -1,6 +1,6 @@
 # Canvas 与 Agent 的接口 · v1
 
-[返回首页](../README.md) · [动作设计与路线图](../DESIGN.md) · [类型定义](../frontend/canvas.d.ts) · [文本视图](../frontend/text_canvas.js) · [PDF 视图](../frontend/pdf_canvas.js) · [播放器](../frontend/media_canvas.js) · [讲稿视图](../frontend/slide_canvas.js) · [共享对话](../workspace.py) · [保存与恢复](../file_store.py)
+[返回首页](../README.md) · [动作设计与路线图](../DESIGN.md) · [各类型动作速查](canvas-api.md) · [类型定义](../frontend/canvas.d.ts) · [文本视图](../frontend/text_canvas.js) · [PDF 视图](../frontend/pdf_canvas.js) · [播放器](../frontend/media_canvas.js) · [讲稿视图](../frontend/slide_canvas.js) · [共享对话](../workspace.py) · [保存与恢复](../file_store.py)
 
 设想你在 Markdown 预览里选中链接文字 **ABC**，提问后切到另一个文件。回答里有一句 **DEF GHI**，你想用其中的 **GHI** 修改初始选区。正确结果是第一个文件里的 `[ABC](report.pdf)` 变成 `[GHI](report.pdf)`。链接地址、其他同名文字和第二个文件都应保持原样。
 

@@ -38,6 +38,14 @@ class BrandingTests(unittest.TestCase):
         self.page.set_content(self.slides().prompt_editor().decode())
         self.check_about(self.page.locator("#aboutButton"))
 
+    def test_offline_algorithms(self):
+        programs = Path(__file__).resolve().parents[1] / "examples" / "programs"
+        self.page.set_viewport_size({"width": 375, "height": 740})
+        for name in ("quicksort.html", "quicksort-partition.html"):
+            with self.subTest(name=name):
+                self.page.goto((programs / name).as_uri())
+                self.check_about(self.page.locator("#aboutButton"))
+
     def test_workspace(self):
         source = self.root / "报告.md"
         source.write_text("# 样品", encoding="utf-8")
@@ -120,9 +128,11 @@ class BrandingTests(unittest.TestCase):
         expect(image).to_be_visible()
         image.evaluate("img => img.decode()")
         self.check_layout(dialog, "img, #aboutHeading, .about-version, #aboutClose")
-        expect(dialog.get_by_role("link", name="GitHub")).to_have_attribute(
-            "href", "https://github.com/DBWangWei/weiw-dolphin"
-        )
+        repo = "https://github.com/DBWangWei/weiw-dolphin"
+        link = dialog.get_by_role("link", name=repo, exact=True)
+        expect(link).to_be_visible()
+        expect(link).to_have_text(repo)
+        expect(link).to_have_attribute("href", repo)
         p.keyboard.press("Escape")
         expect(dialog).to_be_hidden()
         expect(button).to_be_focused()

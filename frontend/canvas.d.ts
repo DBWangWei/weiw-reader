@@ -203,7 +203,7 @@ export interface CanvasActions {
   move(range: TextRange, destination: number): Promise<void>;
 }
 declare global {
-  interface Window { readonly canvasActions: CanvasActions | AlgorithmActions | ProgramActions | null; dolphinProgram?: DolphinProgram }
+  interface Window { readonly canvasActions: CanvasActions | MediaActions | AlgorithmActions | ProgramActions | null; dolphinProgram?: DolphinProgram }
 }
 
 /** A step belongs to one immutable input run. No range or document write target. */
